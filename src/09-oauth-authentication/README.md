@@ -1,3 +1,7 @@
+---
+title: '09. OAuth 2.1, hardened'
+---
+
 # 09. OAuth 2.1, hardened
 
 An agent meets a remote MCP server for the first time: discover, register,
@@ -48,7 +52,7 @@ Hardening on top of ordinary OAuth 2.1:
 
 - **Scope challenges and step-up.** A call whose token lacks a required scope is a `403`
   carrying `WWW-Authenticate: Bearer error="insufficient_scope", scope="write",
-  resource_metadata="…"`. A challenge is actionable: the client unions the
+resource_metadata="…"`. A challenge is actionable: the client unions the
   challenged scopes with what it already holds, re-authorizes, and retries. A
   tool-result string cannot set status or `WWW-Authenticate`, so it cannot drive
   step-up.
@@ -80,7 +84,7 @@ wrong.
 to redeem a code at the wrong one. The `iss` parameter closes it, which is why
 validating `iss` before redemption became a MUST ([SEP-2468](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2468)).
 
-**Confused deputy.** A server proxies OAuth to a third party with a *static*
+**Confused deputy.** A server proxies OAuth to a third party with a _static_
 client ID. The user consented once, so the AS holds a consent cookie. An
 attacker sends that user a crafted authorization request carrying their own
 redirect URI, the consent screen is skipped, and the code lands somewhere it
@@ -116,7 +120,7 @@ and surfaces it to a human. Move the check to the auth gate:
 ```ts
 const gate = requireBearerAuth({
   verifier,
-  requiredScopes: requiredScopesFor(request),   // from Mcp-Name
+  requiredScopes: requiredScopesFor(request), // from Mcp-Name
   resourceMetadataUrl: RESOURCE_METADATA_URL,
 });
 ```

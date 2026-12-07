@@ -9,7 +9,8 @@
 import { story } from 'executable-stories-vitest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { buildServer } from './server';
 import type { Client } from '@modelcontextprotocol/client';
 
@@ -25,11 +26,13 @@ describe('12 — observability', () => {
     client = await connect(URL_);
   });
   afterAll(async () => {
-    await client?.close();
+    await client.close();
     await server.close();
   });
 
-  it('reports a tool failure as a result the caller can act on', async ({ task }) => {
+  it('reports a tool failure as a result the caller can act on', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'What you want on the span',
@@ -45,18 +48,34 @@ describe('12 — observability', () => {
     story.when('it is called until it fails');
     let sawFailure = false;
     let sawSuccess = false;
-    for (let attempt = 0; attempt < 25 && !(sawFailure && sawSuccess); attempt++) {
-      const result = await client.callTool({ name: 'flakyTool', arguments: {} });
-      if (result.isError) sawFailure = true;
-      else sawSuccess = true;
+
+    for (
+      let attempt = 0;
+      attempt < 25 && !(sawFailure && sawSuccess);
+      attempt++
+    ) {
+      const result = await client.callTool({
+        name: 'flakyTool',
+        arguments: {},
+      });
+
+      if (result.isError === true) {
+        sawFailure = true;
+      } else {
+        sawSuccess = true;
+      }
     }
 
-    story.then('both outcomes arrive as results, never as a dropped connection');
+    story.then(
+      'both outcomes arrive as results, never as a dropped connection',
+    );
     expect(sawSuccess).toBe(true);
     expect(sawFailure).toBe(true);
   });
 
-  it('carries trace context per request, with no session to lose it', async ({ task }) => {
+  it('carries trace context per request, with no session to lose it', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'traceparent rides in _meta',
@@ -79,14 +98,24 @@ describe('12 — observability', () => {
 
     story.given('a traced server and an ordinary client');
     story.when('two independent calls are made');
-    const first = await client.callTool({ name: 'lookupOrder', arguments: { orderId: 'ord_1' } });
-    const second = await client.callTool({ name: 'lookupOrder', arguments: { orderId: 'ord_2' } });
+
+    const first = await client.callTool({
+      name: 'lookupOrder',
+      arguments: { orderId: 'ord_1' },
+    });
+
+    const second = await client.callTool({
+      name: 'lookupOrder',
+      arguments: { orderId: 'ord_2' },
+    });
 
     story.then('each is answered on its own, carrying its own context');
     expect(first.isError ?? false).toBe(false);
     expect(second.isError ?? false).toBe(false);
 
     story.and('nothing about the second call depended on the first');
-    expect(JSON.stringify(first.content)).not.toEqual(JSON.stringify(second.content));
+    expect(JSON.stringify(first.content)).not.toEqual(
+      JSON.stringify(second.content),
+    );
   });
 });

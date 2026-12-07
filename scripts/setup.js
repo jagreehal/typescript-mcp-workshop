@@ -25,6 +25,7 @@ const colors = {
 // Helper functions for pretty output
 const log = (message, color = colors.reset) =>
   globalThis.console.log(`${color}${message}${colors.reset}`);
+
 const success = (message) => log(`✅ ${message}`, colors.green);
 const error = (message) => log(`❌ ${message}`, colors.red);
 const warning = (message) => log(`⚠️  ${message}`, colors.yellow);
@@ -35,6 +36,7 @@ const step = (message) => log(`🔧 ${message}`, colors.cyan);
 function commandExists(command) {
   try {
     execSync(`which ${command}`, { stdio: 'ignore' });
+
     return true;
   } catch {
     return false;
@@ -48,9 +50,10 @@ function getVersion(command, versionFlag = '--version') {
       encoding: 'utf8',
       stdio: 'pipe',
     });
+
     return output.trim();
   } catch {
-    return;
+    return undefined;
   }
 }
 
@@ -59,14 +62,19 @@ function checkNodeVersion() {
   step('Checking Node.js version...');
 
   const nodeVersion = globalThis.process.version;
-  const majorVersion = Number.parseInt(nodeVersion.slice(1).split('.')[0], 10);
+  const [major, minor, patch] = nodeVersion.slice(1).split('.').map(Number);
 
-  if (majorVersion >= 22) {
+  if (
+    major > 24 ||
+    (major === 24 && (minor > 22 || (minor === 22 && patch >= 1)))
+  ) {
     success(`Node.js ${nodeVersion} ✓`);
+
     return true;
   } else {
-    error(`Node.js ${nodeVersion} is too old. Need version 22 or higher.`);
+    error(`Node.js ${nodeVersion} is too old. Need version 24.22.1 or higher.`);
     info('Download the latest version from: https://nodejs.org/');
+
     return false;
   }
 }
@@ -85,12 +93,14 @@ function checkPackageManager() {
     if (commandExists(manager.command)) {
       const version = getVersion(manager.command);
       success(`${manager.name} ${version} ✓`);
+
       return manager.command;
     }
   }
 
   error('No package manager found. Please install npm, pnpm, or bun.');
-  return;
+
+  return undefined;
 }
 
 // Check a model is reachable: an API key, or a local Ollama. Either is enough.
@@ -99,9 +109,14 @@ function checkModelAccess() {
 
   const keys = ['MISTRAL_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY'];
   let env = '';
-  if (existsSync('.env')) env = readFileSync('.env', 'utf8');
+
+  if (existsSync('.env')) {
+    env = readFileSync('.env', 'utf8');
+  }
+
   const configured = keys.filter(
-    (key) => globalThis.process.env[key] || new RegExp(`^${key}=.+`, 'm').test(env),
+    (key) =>
+      globalThis.process.env[key] || new RegExp(`^${key}=.+`, 'm').test(env),
   );
 
   if (configured.length > 0) {
@@ -109,16 +124,24 @@ function checkModelAccess() {
   }
 
   let ollama = false;
+
   if (commandExists('ollama')) {
     try {
       const models = execSync('ollama list', { encoding: 'utf8' });
-      const installed = ['qwen3:latest', 'llama3.2:latest'].filter((m) => models.includes(m));
+
+      const installed = ['qwen3:latest', 'llama3.2:latest'].filter((m) =>
+        models.includes(m),
+      );
+
       if (installed.length > 0) {
         success(`Ollama models available: ${installed.join(', ')} \u2713`);
       } else {
-        warning('Ollama is running but none of the workshop models are pulled.');
+        warning(
+          'Ollama is running but none of the workshop models are pulled.',
+        );
         info('  Try: ollama pull llama3.2:latest');
       }
+
       ollama = true;
     } catch {
       warning('Ollama is installed but not responding. Try: ollama serve');
@@ -127,11 +150,14 @@ function checkModelAccess() {
 
   if (configured.length === 0 && !ollama) {
     warning('No model configured — set an API key in .env, or install Ollama.');
-    info('  Modules 02, 06, 08, 09, 11 and 12 need no model and will still run.');
+    info(
+      '  Modules 02, 06, 08, 09, 11 and 12 need no model and will still run.',
+    );
     // Not fatal: most of the workshop exercises the protocol, not a model.
   }
 
   info('  Pick your provider in src/model.ts');
+
   return true;
 }
 
@@ -139,18 +165,26 @@ function checkModelAccess() {
 // on macOS a dual-stack bind can half-succeed and the failure then shows up
 // as a baffling protocol error instead of EADDRINUSE.
 function checkPorts() {
-  step('Checking workshop ports (8082-8096)...');
+  step('Checking workshop ports (8082-8101)...');
 
   const busy = [];
-  for (let port = 8082; port <= 8096; port++) {
+
+  for (let port = 8082; port <= 8101; port++) {
     try {
-      const out = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN 2>/dev/null || true`, {
-        encoding: 'utf8',
-      });
-      if (out.trim()) busy.push(port);
+      const out = execSync(
+        `lsof -nP -iTCP:${port} -sTCP:LISTEN 2>/dev/null || true`,
+        {
+          encoding: 'utf8',
+        },
+      );
+
+      if (out.trim()) {
+        busy.push(port);
+      }
     } catch {
       // lsof missing (or Windows) — skip the check rather than fail setup.
       warning('Could not check ports (lsof unavailable) — skipping.');
+
       return true;
     }
   }
@@ -159,8 +193,11 @@ function checkPorts() {
     success('All workshop ports are free \u2713');
   } else {
     warning(`Ports already in use: ${busy.join(', ')}`);
-    info('  Stop whatever owns them, or change the PORT in that module\'s constants.ts');
+    info(
+      "  Stop whatever owns them, or change the PORT in that module's constants.ts",
+    );
   }
+
   return true;
 }
 
@@ -170,6 +207,7 @@ function checkTypeScript() {
 
   if (!existsSync('tsconfig.json')) {
     error('tsconfig.json not found');
+
     return false;
   }
 
@@ -179,11 +217,14 @@ function checkTypeScript() {
       .split('\n')
       .filter((line) => !line.trim().startsWith('//'))
       .join('\n');
+
     JSON.parse(raw);
     success('TypeScript configuration valid ✓');
+
     return true;
   } catch {
     error('Invalid tsconfig.json');
+
     return false;
   }
 }

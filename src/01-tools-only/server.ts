@@ -13,7 +13,7 @@ import { PORT } from './constants';
  * lets you put two of these behind a round-robin load balancer with no shared
  * storage (module 08 does precisely that).
  */
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'calculator-tools-server', version: '2.0.0' },
     { capabilities: { tools: {} } },
@@ -32,7 +32,7 @@ export function buildServer() {
       // use these hints to decide what needs a human in the loop.
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async ({ a, b }) => ({ content: [{ type: 'text', text: String(a + b) }] }),
+    ({ a, b }) => ({ content: [{ type: 'text', text: String(a + b) }] }),
   );
 
   server.registerTool(
@@ -46,7 +46,7 @@ export function buildServer() {
       }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async ({ a, b }) => ({ content: [{ type: 'text', text: String(a - b) }] }),
+    ({ a, b }) => ({ content: [{ type: 'text', text: String(a - b) }] }),
   );
 
   server.registerTool(
@@ -60,7 +60,7 @@ export function buildServer() {
       }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async ({ a, b }) => ({ content: [{ type: 'text', text: String(a * b) }] }),
+    ({ a, b }) => ({ content: [{ type: 'text', text: String(a * b) }] }),
   );
 
   server.registerTool(
@@ -76,17 +76,24 @@ export function buildServer() {
       outputSchema: z.object({ result: z.number() }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async ({ a, b }) => {
+    ({ a, b }) => {
       // A tool-level failure is a RESULT with isError, not a protocol error.
       // The model sees it and can recover; a thrown ProtocolError cannot be
       // recovered from because it never reaches the conversation.
       if (b === 0) {
         return {
           isError: true,
-          content: [{ type: 'text', text: 'Cannot divide by zero — pick a non-zero divisor.' }],
+          content: [
+            {
+              type: 'text',
+              text: 'Cannot divide by zero — pick a non-zero divisor.',
+            },
+          ],
         };
       }
+
       const output = { result: a / b };
+
       return {
         content: [{ type: 'text', text: String(output.result) }],
         structuredContent: output,

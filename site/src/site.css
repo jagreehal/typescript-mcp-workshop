@@ -1,0 +1,5 @@
+ondine-player {
+  --ondine-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --ondine-radius: 8px;
+  margin: 1.5rem 0;
+}

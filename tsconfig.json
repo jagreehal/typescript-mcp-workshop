@@ -7,9 +7,12 @@
     "moduleResolution": "bundler",
     // TypeScript >= 6 stops auto-including @types/*, and the v2 .d.mts references Buffer.
     "types": ["node"],
+    // Exercise 5's View is React, running in the browser.
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "noEmit": true,
     "outDir": "./dist"
   },
-  "include": ["src"],
+  "include": ["src", "workshop"],
   "exclude": ["node_modules"]
 }

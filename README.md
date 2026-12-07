@@ -1,3 +1,7 @@
+---
+title: "TypeScript MCP Workshop"
+---
+
 # TypeScript MCP Workshop, specification 2026-07-28
 
 Sixteen runnable examples covering the Model Context Protocol as the 2026-07-28
@@ -30,7 +34,7 @@ Each story imports the module's real `buildServer` rather than a copy, so a
 story that passes is a statement about the module and not about a
 reimplementation of it. Several were written against what the modules *should*
 do and corrected against what they actually do — 01 has the isError-versus
--32601 distinction the other way round from how I first assumed it.
+-32602 distinction the other way round from how I first assumed it.
 
 ```bash
 pnpm test:story     # 45 stories across 16 modules, writes reports/index.html
@@ -39,20 +43,35 @@ pnpm test:story     # 45 stories across 16 modules, writes reports/index.html
 Stories live in `*.story.ts` and run on Vitest; `*.test.ts` stays with
 `node:test` under `pnpm test`. None of them need an API key: the demos use a
 model to drive tool calls, the stories drive the protocol directly. CI runs both
-suites on every pull request and publishes the report to Pages on every push to
+suites on every pull request and publishes the site, with the report beside it, to Pages on every push to
 `main`.
 
-**[Read the report →](https://jagreehal.github.io/typescript-mcp-workshop/)**
+**[Read the report →](https://jagreehal.github.io/typescript-mcp-workshop/report/)**
+
+## The hands-on workshop
+
+New to MCP, or running a session for people who are? Start with
+**[the workshop](workshop)**: four exercises in about three hours, and an
+optional fifth. Connect a
+coding agent to MCP servers, build a store server of your own, give it an MCP
+App and a confirmation step, and teach the agent to use it with a skill the
+server serves. Every exercise has a check, `pnpm check:2` to `pnpm check:5`,
+that runs the solutions' stories against your code.
+
+It runs in GitHub Codespaces or the Dev Container with nothing to install, and
+needs no model API key: your coding agent is the model.
+
+The sixteen modules below are the reference behind it.
 
 ## Prerequisites
 
-- Node.js 22 or newer (the SDK needs 20)
+- Node.js 24.22.1 or newer (the MCP Inspector needs it)
 - pnpm
 - A model: an API key for Mistral, Groq or OpenAI, or [Ollama](https://ollama.ai) running locally
 
 ```bash
 pnpm install
-pnpm setup          # environment check
+pnpm doctor         # environment check
 ```
 
 Put your key in `.env` and pick a provider in [`src/model.ts`](src/model.ts).
@@ -200,7 +219,7 @@ Upstream:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `EADDRINUSE` | A previous run still holds the port | Kill it. One port per module, 8082 to 8100 |
+| `EADDRINUSE` | A previous run still holds the port | Kill it. One port per module, 8082 to 8100; the store is 8101 |
 | `-32602` naming a `_meta` field | Something sent a 2026-07-28 request without the envelope | Use the SDK client, or add the envelope by hand |
 | `SdkError(EraNegotiationFailed)` | The client pinned `2026-07-28`, the server speaks 2025 only | Use `era: 'auto'` — module 07 |
 | `-32601` on `completion/complete` | `.describe()` chained after `completable()` | Put it inside. Module 03 explains why |
@@ -209,7 +228,7 @@ Upstream:
 
 ## Ports
 
-The workshop uses 8082 to 8100 on loopback. Servers bind `127.0.0.1` and fail
+The workshop uses 8082 to 8101 on loopback (8101 is the hands-on store). Servers bind `127.0.0.1` and fail
 loudly on a conflict, so you get `EADDRINUSE` instead of half a dual-stack
 bind and a confusing protocol error later. Set `MCP_BIND_HOST=0.0.0.0` to
 listen everywhere, which is what the [`Dockerfile`](Dockerfile) does.

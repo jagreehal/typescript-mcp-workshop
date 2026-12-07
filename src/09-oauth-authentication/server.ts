@@ -1,18 +1,31 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { text } from 'node:stream/consumers';
 import {
   getOAuthProtectedResourceMetadataUrl,
   McpServer,
   OAuthError,
   OAuthErrorCode,
   requireBearerAuth,
-  type AuthInfo,
 } from '@modelcontextprotocol/server';
+import type { AuthInfo } from '@modelcontextprotocol/server';
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
 import { isEntrypoint } from '../shared/entrypoint';
 import { serveHttp } from '../shared/serve';
-import { BASELINE_SCOPE, BASE_URL, PORT, RESOURCE, TOOL_SCOPES } from './constants';
-import { createProvider } from './provider';
+import {
+  BASELINE_SCOPE,
+  BASE_URL,
+  PORT,
+  RESOURCE,
+  TOOL_SCOPES,
+} from './constants';
+import {
+  AuthorizeRequest,
+  ConsentRequest,
+  createProvider,
+  RegistrationRequest,
+} from './provider';
+import type { ProviderResponse } from './provider';
 
 /**
  * OAuth 2.1 in front of a 2026-07-28 MCP server.
@@ -27,20 +40,33 @@ import { createProvider } from './provider';
 
 const provider = await createProvider(BASE_URL);
 
+/** The claims this server reads from a verified token. */
+const TokenClaims = z.object({
+  sub: z.string().optional(),
+  scope: z.string().optional(),
+});
+
 /** The gap the SDK leaves you to fill: turn a token into an identity. */
 const verifier = {
   async verifyAccessToken(token: string): Promise<AuthInfo> {
     try {
-      const { payload } = await jwtVerify(token, createLocalJWKSet(provider.jwks), {
-        issuer: BASE_URL,
-        // Audience binding (RFC 8707): a token minted for another resource is
-        // rejected here even if it is otherwise perfectly valid.
-        audience: RESOURCE,
-      });
+      const { payload } = await jwtVerify(
+        token,
+        createLocalJWKSet(provider.jwks),
+        {
+          issuer: BASE_URL,
+          // Audience binding (RFC 8707): a token minted for another resource is
+          // rejected here even if it is otherwise perfectly valid.
+          audience: RESOURCE,
+        },
+      );
+
+      const claims = TokenClaims.parse(payload);
+
       return {
         token,
-        clientId: (payload.sub as string) ?? 'unknown',
-        scopes: ((payload.scope as string) ?? '').split(' ').filter(Boolean),
+        clientId: claims.sub ?? 'unknown',
+        scopes: (claims.scope ?? '').split(' ').filter(Boolean),
         // The SDK rejects a token with no expiry, so carry the claim.
         expiresAt: payload.exp,
         resource: new URL(RESOURCE),
@@ -51,7 +77,9 @@ const verifier = {
   },
 };
 
-const RESOURCE_METADATA_URL = getOAuthProtectedResourceMetadataUrl(new URL(RESOURCE));
+const RESOURCE_METADATA_URL = getOAuthProtectedResourceMetadataUrl(
+  new URL(RESOURCE),
+);
 
 /**
  * What this request needs, decided before a body is read.
@@ -68,12 +96,18 @@ const RESOURCE_METADATA_URL = getOAuthProtectedResourceMetadataUrl(new URL(RESOU
  * tool handler returning `isError` cannot say any of that, and a client cannot
  * recover from it.
  */
-function requiredScopesFor(request: IncomingMessage): string[] {
-  const method = request.headers['mcp-method'];
-  const name = request.headers['mcp-name'];
-  if (method === 'tools/call' && typeof name === 'string') {
-    return [TOOL_SCOPES[name] ?? BASELINE_SCOPE];
+const RoutingHeaders = z.object({
+  'mcp-method': z.string(),
+  'mcp-name': z.string(),
+});
+
+function requiredScopesFor(request: IncomingMessage): Array<string> {
+  const routing = RoutingHeaders.safeParse(request.headers);
+
+  if (routing.success && routing.data['mcp-method'] === 'tools/call') {
+    return [TOOL_SCOPES.get(routing.data['mcp-name']) ?? BASELINE_SCOPE];
   }
+
   return [BASELINE_SCOPE];
 }
 
@@ -92,12 +126,17 @@ async function authenticate(
   });
 
   const outcome = await gate(toWebRequest(request));
+
   if (outcome instanceof Response) {
-    console.log(`   ⛔ ${outcome.status} ${outcome.headers.get('www-authenticate') ?? ''}`);
+    console.log(
+      `   ⛔ ${outcome.status} ${outcome.headers.get('www-authenticate') ?? ''}`,
+    );
     response.writeHead(outcome.status, Object.fromEntries(outcome.headers));
     response.end(await outcome.text());
+
     return undefined;
   }
+
   return outcome;
 }
 
@@ -108,11 +147,16 @@ async function authenticate(
  * demand the baseline scope there.
  */
 const requireScope = (auth: AuthInfo | undefined, scope: string) =>
-  auth?.scopes.includes(scope)
+  auth?.scopes.includes(scope) === true
     ? undefined
     : {
         isError: true as const,
-        content: [{ type: 'text' as const, text: `insufficient_scope: ${scope} required` }],
+        content: [
+          {
+            type: 'text' as const,
+            text: `insufficient_scope: ${scope} required`,
+          },
+        ],
       };
 
 const docs = new Map<string, string>([
@@ -120,7 +164,7 @@ const docs = new Map<string, string>([
   ['changelog', '2.0.0 — moved to MCP 2026-07-28.'],
 ]);
 
-export function buildServer(auth: AuthInfo | undefined) {
+export function buildServer(auth: AuthInfo | undefined): McpServer {
   const server = new McpServer(
     { name: 'acme-docs', version: '2.0.0' },
     { capabilities: { tools: {} } },
@@ -134,13 +178,26 @@ export function buildServer(auth: AuthInfo | undefined) {
       inputSchema: z.object({ query: z.string().default('') }),
       annotations: { readOnlyHint: true },
     },
-    async ({ query }) => {
+    ({ query }) => {
       const denied = requireScope(auth, 'read');
-      if (denied) return denied;
+
+      if (denied) {
+        return denied;
+      }
+
       const hits = [...docs.entries()].filter(
-        ([name, body]) => !query || name.includes(query) || body.includes(query),
+        ([name, body]) =>
+          !query || name.includes(query) || body.includes(query),
       );
-      return { content: [{ type: 'text', text: hits.map(([name]) => name).join(', ') || 'no matches' }] };
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: hits.map(([name]) => name).join(', ') || 'no matches',
+          },
+        ],
+      };
     },
   );
 
@@ -152,10 +209,15 @@ export function buildServer(auth: AuthInfo | undefined) {
       inputSchema: z.object({ name: z.string(), body: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ name, body }) => {
+    ({ name, body }) => {
       const denied = requireScope(auth, 'write');
-      if (denied) return denied;
+
+      if (denied) {
+        return denied;
+      }
+
       docs.set(name, body);
+
       return { content: [{ type: 'text', text: `updated ${name}` }] };
     },
   );
@@ -164,13 +226,20 @@ export function buildServer(auth: AuthInfo | undefined) {
 }
 
 /** OAuth endpoints, alongside /mcp on the same origin. */
-async function routes(request: IncomingMessage, response: ServerResponse): Promise<boolean> {
+async function routes(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<boolean> {
   const url = new URL(request.url ?? '/', BASE_URL);
 
-  const json = (status: number, body: unknown) => {
+  const json = (status: number, body: ProviderResponse): boolean => {
     response
-      .writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      .writeHead(status, {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+      })
       .end(JSON.stringify(body));
+
     return true;
   };
 
@@ -189,24 +258,32 @@ async function routes(request: IncomingMessage, response: ServerResponse): Promi
       return json(200, provider.jwks);
 
     case 'POST /register': {
-      const result = provider.register(await readJson(request));
+      const result = provider.register(
+        await readJson(request, RegistrationRequest),
+      );
+
       return json('error' in result ? 400 : 201, result);
     }
 
     case 'GET /authorize': {
-      const result = await provider.authorize(Object.fromEntries(url.searchParams));
+      const result = provider.authorize(
+        AuthorizeRequest.parse(Object.fromEntries(url.searchParams)),
+      );
+
       return json('error' in result ? 400 : 200, result);
     }
 
     case 'POST /consent': {
-      const result = provider.consent(await readJson(request));
+      const result = provider.consent(await readJson(request, ConsentRequest));
+
       return json('error' in result ? 400 : 200, result);
     }
 
     case 'POST /token': {
-      const raw = await readBody(request);
+      const raw = await text(request);
       const params = Object.fromEntries(new URLSearchParams(raw));
       const result = await provider.token(params);
+
       return json('error' in result ? 400 : 200, result);
     }
 
@@ -216,35 +293,51 @@ async function routes(request: IncomingMessage, response: ServerResponse): Promi
 }
 
 if (isEntrypoint(import.meta.url)) {
-  await serveHttp((ctx) => buildServer(ctx.authInfo), PORT, { routes, authenticate });
+  await serveHttp((ctx) => buildServer(ctx.authInfo), PORT, {
+    routes,
+    authenticate,
+  });
   console.log('\n🔐 OAuth 2.1 MCP server');
   console.log(`   resource   ${RESOURCE}`);
   console.log(`   metadata   ${BASE_URL}/.well-known/oauth-protected-resource`);
   console.log(`   endpoint   ${BASE_URL}/mcp`);
-  console.log(`   AS meta    ${BASE_URL}/.well-known/openid-configuration (OIDC only — 8414 404s)`);
-  console.log('   scopes     search_docs=read, update_doc=write, enforced at the gate from Mcp-Name');
-  console.log('   hardening  RFC 9207 iss, application_type, issuer-bound client_id, CIMD\n');
+  console.log(
+    `   AS meta    ${BASE_URL}/.well-known/openid-configuration (OIDC only — 8414 404s)`,
+  );
+  console.log(
+    '   scopes     search_docs=read, update_doc=write, enforced at the gate from Mcp-Name',
+  );
+  console.log(
+    '   hardening  RFC 9207 iss, application_type, issuer-bound client_id, CIMD\n',
+  );
 }
 
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks).toString('utf8');
-}
+/** A body that is not JSON, or not the expected shape, reads as an empty one. */
+async function readJson<T>(
+  request: IncomingMessage,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  const raw = await text(request);
 
-async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
   try {
-    return JSON.parse(await readBody(request)) as Record<string, unknown>;
+    return schema.parse(JSON.parse(raw));
   } catch {
-    return {};
+    return schema.parse({});
   }
 }
 
 /** requireBearerAuth takes a web-standard Request; it only reads headers. */
 function toWebRequest(request: IncomingMessage): Request {
   const headers = new Headers();
+
   for (const [name, value] of Object.entries(request.headers)) {
-    if (typeof value === 'string') headers.set(name, value);
+    if (value !== undefined && !Array.isArray(value)) {
+      headers.set(name, value);
+    }
   }
-  return new Request(new URL(request.url ?? '/', BASE_URL), { method: 'GET', headers });
+
+  return new Request(new URL(request.url ?? '/', BASE_URL), {
+    method: 'GET',
+    headers,
+  });
 }

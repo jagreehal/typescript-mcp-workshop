@@ -14,17 +14,42 @@
         background: var(--color-background-primary, #fff);
         color: var(--color-text-primary, #111);
       }
-      h1 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
-      .row { display: grid; grid-template-columns: 64px 1fr 88px; align-items: center; gap: 8px; margin-bottom: 6px; }
-      .bar { height: 14px; border-radius: 3px; background: var(--color-accent-primary, #3b82f6); }
-      .value { text-align: right; font-variant-numeric: tabular-nums; }
+      h1 {
+        font-size: 15px;
+        margin: 0 0 12px;
+        font-weight: 600;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 64px 1fr 88px;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      .bar {
+        height: 14px;
+        border-radius: 3px;
+        background: var(--color-accent-primary, #3b82f6);
+      }
+      .value {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
       button {
-        margin-top: 12px; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+        margin-top: 12px;
+        padding: 6px 12px;
+        border-radius: 6px;
+        cursor: pointer;
         border: 1px solid var(--color-border-primary, #d4d4d8);
         background: var(--color-background-secondary, #f4f4f5);
-        color: inherit; font: inherit;
+        color: inherit;
+        font: inherit;
       }
-      footer { margin-top: 12px; font-size: 12px; opacity: 0.65; }
+      footer {
+        margin-top: 12px;
+        font-size: 12px;
+        opacity: 0.65;
+      }
     </style>
   </head>
   <body>
@@ -61,7 +86,9 @@
         // '*' because the host frames us with an opaque origin. The host
         // checks `event.source`; that is what makes this auditable.
         window.parent.postMessage({ jsonrpc: '2.0', id, method, params }, '*');
-        return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+        return new Promise((resolve, reject) =>
+          pending.set(id, { resolve, reject }),
+        );
       }
 
       function notify(method, params) {
@@ -71,12 +98,15 @@
       function handleNotification({ method, params }) {
         // The tool's arguments arrive first, then its result. Render on the
         // result; use the input to show a spinner if the call is slow.
-        if (method === 'ui/notifications/tool-result') render(params?.result?.structuredContent);
-        if (method === 'ui/notifications/host-context-changed') applyTheme(params?.hostContext);
+        if (method === 'ui/notifications/tool-result')
+          render(params?.result?.structuredContent);
+        if (method === 'ui/notifications/host-context-changed')
+          applyTheme(params?.hostContext);
       }
 
       function applyTheme(context) {
-        if (context?.theme) document.documentElement.dataset.theme = context.theme;
+        if (context?.theme)
+          document.documentElement.dataset.theme = context.theme;
       }
 
       function render(data) {
@@ -97,17 +127,24 @@
 
         // Views are sized by their content. Tell the host what you need and
         // let it decide whether to grant it.
-        notify('ui/notifications/size-changed', { height: document.body.scrollHeight });
+        notify('ui/notifications/size-changed', {
+          height: document.body.scrollHeight,
+        });
       }
 
       document.getElementById('refresh').addEventListener('click', async () => {
         // An app-only tool. The model never sees `refresh_sales`, so this
         // button costs nothing in the agent's context window.
-        const result = await request('tools/call', { name: 'refresh_sales', arguments: {} });
+        const result = await request('tools/call', {
+          name: 'refresh_sales',
+          arguments: {},
+        });
         render(result.structuredContent);
         // Tell the conversation what the user did, so the model's picture of
         // the world does not go stale behind the UI.
-        notify('ui/update-model-context', { text: `User advanced the dashboard to Q${result.structuredContent.quarter}.` });
+        notify('ui/update-model-context', {
+          text: `User advanced the dashboard to Q${result.structuredContent.quarter}.`,
+        });
       });
 
       // Lifecycle: initialize, learn the environment, then announce we are

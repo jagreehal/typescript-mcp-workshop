@@ -10,6 +10,7 @@ const client = await connectWhenReady(MCP_URL);
 // src/shared/ai-tools.ts — worth reading once, because it is the entire
 // "MCP tools in an agent" story.
 const tools = await mcpTools(client);
+
 console.log(`🧰 tools: ${Object.keys(tools).join(', ')}\n`);
 
 const questions = [
@@ -23,6 +24,7 @@ const questions = [
 
 for (const prompt of questions) {
   console.log(`Q: ${prompt}`);
+
   const { text } = await generateText({
     model,
     tools,
@@ -30,6 +32,7 @@ for (const prompt of questions) {
     // Multi-step: the model calls a tool, reads the result, and may call again.
     stopWhen: stepCountIs(10),
   });
+
   console.log(`A: ${text}\n`);
 }
 

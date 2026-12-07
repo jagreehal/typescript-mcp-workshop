@@ -15,7 +15,11 @@ import { pathToFileURL } from 'node:url';
  */
 export function isEntrypoint(moduleUrl: string): boolean {
   const entry = process.argv[1];
-  if (!entry) return false;
+
+  if (entry === undefined || entry === '') {
+    return false;
+  }
+
   try {
     return moduleUrl === pathToFileURL(realpathSync(entry)).href;
   } catch {

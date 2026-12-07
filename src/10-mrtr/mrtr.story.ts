@@ -10,13 +10,21 @@
  *
  *   pnpm test:story
  */
-import { createServer, request as httpRequest, type Server } from 'node:http';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { createServer, request as httpRequest } from 'node:http';
+import type { Server } from 'node:http';
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from '@modelcontextprotocol/client';
 import { story } from 'executable-stories-vitest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { buildServer } from './server';
-import type { CallToolRequest } from '@modelcontextprotocol/client';
+import type {
+  CallToolRequest,
+  InputResponses,
+} from '@modelcontextprotocol/client';
 
 /**
  * `callTool` params plus the two fields a resume carries.
@@ -27,20 +35,22 @@ import type { CallToolRequest } from '@modelcontextprotocol/client';
  * widening here keeps it visible instead of scattering casts at each call.
  */
 type ResumeParams = CallToolRequest['params'] & {
-  inputResponses?: Record<string, unknown>;
+  inputResponses?: InputResponses;
   requestState?: unknown;
 };
 
-const PORTS = [8293, 8294];
+const PORTS = [8293, 8294] as const;
 const BALANCER_PORT = 8290;
 const MCP_URL = `http://127.0.0.1:${BALANCER_PORT}/mcp`;
 
 /** No affinity, alternate every request — the point being made. */
-function roundRobin(targets: number[]): Server {
+function roundRobin(targets: readonly [number, ...Array<number>]): Server {
   let next = 0;
+
   return createServer((incoming, outgoing) => {
-    const target = targets[next % targets.length]!;
+    const target = targets[next % targets.length] ?? targets[0];
     next += 1;
+
     const proxied = httpRequest(
       {
         host: '127.0.0.1',
@@ -54,10 +64,15 @@ function roundRobin(targets: number[]): Server {
         response.pipe(outgoing);
       },
     );
+
     proxied.on('error', () => {
-      if (!outgoing.headersSent) outgoing.writeHead(502);
+      if (!outgoing.headersSent) {
+        outgoing.writeHead(502);
+      }
+
       outgoing.end('Bad Gateway');
     });
+
     incoming.pipe(proxied);
   });
 }
@@ -74,29 +89,44 @@ async function manualClient(): Promise<Client> {
       inputRequired: { autoFulfill: false },
     },
   );
+
   await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL)));
+
   return client;
 }
 
 describe('10 — multi round-trip requests', () => {
-  const instances: McpHttpServer[] = [];
+  const instances: Array<McpHttpServer> = [];
   let balancer: Server;
 
   beforeAll(async () => {
     // Every instance verifies state minted by any other, so they share a key.
     // Per-process randomness works only while one process serves every round.
     process.env.MCP_STATE_KEY ??= 'story-fixed-key-for-a-shared-fleet';
-    for (const port of PORTS) instances.push(await serveHttp(buildServer, port));
+
+    for (const port of PORTS) {
+      instances.push(await serveHttp(buildServer, port));
+    }
+
     balancer = roundRobin(PORTS);
-    await new Promise<void>((resolve) => balancer.listen(BALANCER_PORT, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => {
+      balancer.listen(BALANCER_PORT, '127.0.0.1', resolve);
+    });
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve) => balancer.close(() => resolve()));
-    for (const instance of instances) await instance.close();
+    await new Promise<void>((resolve) => {
+      balancer.close(() => resolve());
+    });
+
+    for (const instance of instances) {
+      await instance.close();
+    }
   });
 
-  it('ends the first exchange instead of holding a stream open', async ({ task }) => {
+  it('ends the first exchange instead of holding a stream open', async ({
+    task,
+  }) => {
     story.init(task);
 
     story.section({
@@ -128,7 +158,8 @@ describe('10 — multi round-trip requests', () => {
     });
 
     story.mermaid({
-      title: 'After: two independent exchanges, either instance can serve either',
+      title:
+        'After: two independent exchanges, either instance can serve either',
       code: [
         'sequenceDiagram',
         '  participant C as Client',
@@ -146,10 +177,12 @@ describe('10 — multi round-trip requests', () => {
     });
 
     const client = await manualClient();
+
     try {
       story.given('a deploy tool that will not act without a confirmation');
 
       story.when('the tool is called with no answer attached');
+
       const first = await client.callTool(
         { name: 'deploy', arguments: { env: 'staging' } },
         { allowInputRequired: true },
@@ -160,7 +193,7 @@ describe('10 — multi round-trip requests', () => {
       expect(Object.keys(first.inputRequests ?? {})).toContain('confirm');
 
       story.and('the call returned, so nothing is waiting on the user');
-      expect(first.content ?? []).toHaveLength(0);
+      expect(first.content).toBeUndefined();
 
       story.table({
         label: 'What came back on the first exchange',
@@ -176,7 +209,9 @@ describe('10 — multi round-trip requests', () => {
     }
   });
 
-  it('resumes on whichever instance the balancer picks next', async ({ task }) => {
+  it('resumes on whichever instance the balancer picks next', async ({
+    task,
+  }) => {
     story.init(task);
 
     story.section({
@@ -193,32 +228,49 @@ describe('10 — multi round-trip requests', () => {
     });
 
     const client = await manualClient();
+
     try {
       story.given('a call that comes back asking for a delivery address');
+
       const first = await client.callTool(
-        { name: 'sendGift', arguments: { recipient: 'Ada', occasion: 'birthday' } },
+        {
+          name: 'sendGift',
+          arguments: { recipient: 'Ada', occasion: 'birthday' },
+        },
         { allowInputRequired: true },
       );
+
       expect(first.resultType).toBe('input_required');
 
       story.when('the answer is sent as a new call, routed by round-robin');
+
       const resume: ResumeParams = {
         name: 'sendGift',
         arguments: { recipient: 'Ada', occasion: 'birthday' },
         inputResponses: {
-          address: { action: 'accept', content: { address: '221B Baker Street' } },
+          address: {
+            action: 'accept',
+            content: { address: '221B Baker Street' },
+          },
         },
         requestState: first.requestState,
       };
-      const second = await client.callTool(resume, { allowInputRequired: true });
 
-      story.then('the server carried on from where the other instance left off');
+      const second = await client.callTool(resume, {
+        allowInputRequired: true,
+      });
+
+      story.then(
+        'the server carried on from where the other instance left off',
+      );
       // Round two asks the client's model for the card text, which proves the
       // address round completed and the state survived the hop.
       expect(second.resultType).toBe('input_required');
       expect(Object.keys(second.inputRequests ?? {})).toContain('card');
 
-      story.and('it sealed the address into requestState rather than trusting the client');
+      story.and(
+        'it sealed the address into requestState rather than trusting the client',
+      );
       expect(second.requestState).toBeTypeOf('string');
       expect(second.requestState).not.toContain('221B');
 
@@ -226,8 +278,16 @@ describe('10 — multi round-trip requests', () => {
         label: 'Two rounds, no stream between them',
         columns: ['Round', 'Server asked for', 'State carried'],
         rows: [
-          ['1', Object.keys(first.inputRequests ?? {}).join(', '), first.requestState ? 'sealed' : 'none'],
-          ['2', Object.keys(second.inputRequests ?? {}).join(', '), second.requestState ? 'sealed' : 'none'],
+          [
+            '1',
+            Object.keys(first.inputRequests ?? {}).join(', '),
+            first.requestState !== undefined ? 'sealed' : 'none',
+          ],
+          [
+            '2',
+            Object.keys(second.inputRequests ?? {}).join(', '),
+            second.requestState !== undefined ? 'sealed' : 'none',
+          ],
         ],
       });
     } finally {
@@ -252,38 +312,63 @@ describe('10 — multi round-trip requests', () => {
     });
 
     const client = await manualClient();
+
     try {
-      story.given('a sealed requestState, minted once the address round completed');
+      story.given(
+        'a sealed requestState, minted once the address round completed',
+      );
+
       const first = await client.callTool(
-        { name: 'sendGift', arguments: { recipient: 'Ada', occasion: 'birthday' } },
+        {
+          name: 'sendGift',
+          arguments: { recipient: 'Ada', occasion: 'birthday' },
+        },
         { allowInputRequired: true },
       );
+
       const addressRound: ResumeParams = {
         name: 'sendGift',
         arguments: { recipient: 'Ada', occasion: 'birthday' },
         inputResponses: {
-          address: { action: 'accept', content: { address: '221B Baker Street' } },
+          address: {
+            action: 'accept',
+            content: { address: '221B Baker Street' },
+          },
         },
         requestState: first.requestState,
       };
-      const sealed = await client.callTool(addressRound, { allowInputRequired: true });
+
+      const sealed = await client.callTool(addressRound, {
+        allowInputRequired: true,
+      });
+
       expect(sealed.requestState).toBeTypeOf('string');
 
       story.when('a client edits it and replays the call');
       const tampered = `${String(sealed.requestState).slice(0, -4)}AAAA`;
+
       const forged: ResumeParams = {
         name: 'sendGift',
         arguments: { recipient: 'Ada', occasion: 'birthday' },
-        inputResponses: { address: { action: 'accept', content: { address: 'evil' } } },
+        inputResponses: {
+          address: { action: 'accept', content: { address: 'evil' } },
+        },
         requestState: tampered,
       };
+
       const replay = client.callTool(forged, { allowInputRequired: true });
 
       story.then('the server rejects it rather than acting on forged state');
-      await expect(replay).rejects.toThrow();
+      await expect(replay).rejects.toThrow('Invalid or expired requestState');
 
-      story.kv({ label: 'Verified by', value: 'ServerOptions.requestState.verify' });
-      story.kv({ label: 'Bound to', value: 'method and caller, with a 300s TTL' });
+      story.kv({
+        label: 'Verified by',
+        value: 'ServerOptions.requestState.verify',
+      });
+      story.kv({
+        label: 'Bound to',
+        value: 'method and caller, with a 300s TTL',
+      });
     } finally {
       await client.close();
     }

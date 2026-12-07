@@ -21,7 +21,7 @@ const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const transport = new StdioClientTransport({
   command: 'npx',
   args: ['tsx', serverPath],
-  env: { ...process.env, MCP_FS_ROOT: projectRoot } as Record<string, string>,
+  env: { ...process.env, MCP_FS_ROOT: projectRoot },
   // The server logs to stderr; forward it so you can see it.
   stderr: 'inherit',
 });
@@ -32,20 +32,32 @@ const client = new Client(
 );
 
 await client.connect(transport);
-console.log(`🔌 spawned the server over stdio — protocol era: ${client.getProtocolEra()}\n`);
+
+console.log(
+  `🔌 spawned the server over stdio — protocol era: ${client.getProtocolEra()}\n`,
+);
 
 const tools = await mcpTools(client);
+
 console.log(`🧰 tools: ${Object.keys(tools).join(', ')}\n`);
 
 // The containment check is not decoration — ask for something outside the root.
 console.log('🔒 Escape attempt:');
-const escape = await client.callTool({ name: 'readFile', arguments: { path: '../../../etc/passwd' } });
-console.log(`   isError=${escape.isError} → ${JSON.stringify(escape.content)}\n`);
+
+const escape = await client.callTool({
+  name: 'readFile',
+  arguments: { path: '../../../etc/passwd' },
+});
+
+console.log(
+  `   isError=${escape.isError} → ${JSON.stringify(escape.content)}\n`,
+);
 
 const { text } = await generateText({
   model,
   tools,
-  prompt: 'List the top-level contents of the project root, then read package.json and tell me what the project is for.',
+  prompt:
+    'List the top-level contents of the project root, then read package.json and tell me what the project is for.',
   stopWhen: stepCountIs(15),
 });
 

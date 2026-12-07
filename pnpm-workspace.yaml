@@ -1,3 +1,6 @@
+packages:
+  - site
+
 # pnpm 11 reads settings from here, not from a "pnpm" field in package.json.
 
 allowBuilds:
@@ -12,11 +15,12 @@ peerDependencyRules:
     # works against v2 — verified end to end by src/12-observability.
     - '@modelcontextprotocol/sdk'
 
-# The cooldown exists so a compromised third-party release cannot be pulled
-# straight into a build. These four are published from this account, so the
-# waiting period buys nothing here that is not already known. Everything else
-# still serves its cooldown.
+# A day's cooldown keeps a compromised third-party release out of a build.
+# Packages published from this account skip it.
+minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
+  - auto-anti-slop
+  - mountly-mcp
   - executable-stories-core
   - executable-stories-formatters
   - executable-stories-react

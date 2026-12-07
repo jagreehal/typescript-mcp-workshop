@@ -6,6 +6,7 @@ import {
   inputResponse,
   McpServer,
 } from '@modelcontextprotocol/server';
+import type { InputResponseView } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { isEntrypoint } from '../shared/entrypoint';
 import { banner, serveHttp } from '../shared/serve';
@@ -55,21 +56,21 @@ export const stateCodec = createRequestStateCodec<CarriedState>({
   bind: (ctx) => `${ctx.mcpReq.method}\0${ctx.http?.authInfo?.clientId ?? ''}`,
 });
 
-export const deployments: string[] = [];
+export const deployments: Array<string> = [];
+
+type SamplingResponse = Extract<InputResponseView, { kind: 'sampling' }>;
 
 /** Sampling content is one block, or several on the tool-augmented result. */
-function textOf(content: unknown): string {
-  const blocks = Array.isArray(content) ? content : [content];
-  const text = blocks
-    .filter((block): block is { type: 'text'; text: string } => {
-      return typeof block === 'object' && block !== null && (block as { type?: string }).type === 'text';
-    })
-    .map((block) => block.text)
+function textOf(content: SamplingResponse['result']['content']): string {
+  const text = [content]
+    .flat()
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
     .join('\n');
+
   return text || '(no message)';
 }
 
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'mrtr-demo', version: '2.0.0' },
     {
@@ -77,7 +78,7 @@ export function buildServer() {
       // Runs before any handler that received a requestState string. It throws
       // on tampering or expiry, and the seam answers a frozen -32602 rather
       // than leaking why.
-      requestState: { verify: stateCodec.verify },
+      requestState: { verify: (state, ctx) => stateCodec.verify(state, ctx) },
     },
   );
 
@@ -96,8 +97,11 @@ export function buildServer() {
       inputSchema: z.object({ env: z.string().describe('Target environment') }),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ env }, ctx) => {
-      const confirmed = acceptedContent<{ confirm: boolean }>(ctx.mcpReq.inputResponses, 'confirm');
+    ({ env }, ctx) => {
+      const confirmed = acceptedContent<{ confirm: boolean }>(
+        ctx.mcpReq.inputResponses,
+        'confirm',
+      );
 
       if (!confirmed) {
         return inputRequired({
@@ -106,7 +110,9 @@ export function buildServer() {
               message: `Deploy to ${env}? This is not reversible.`,
               requestedSchema: {
                 type: 'object',
-                properties: { confirm: { type: 'boolean', title: 'Go ahead?' } },
+                properties: {
+                  confirm: { type: 'boolean', title: 'Go ahead?' },
+                },
                 required: ['confirm'],
               },
             }),
@@ -115,11 +121,23 @@ export function buildServer() {
       }
 
       if (!confirmed.confirm) {
-        return { content: [{ type: 'text', text: `Cancelled — nothing deployed to ${env}.` }] };
+        return {
+          content: [
+            { type: 'text', text: `Cancelled — nothing deployed to ${env}.` },
+          ],
+        };
       }
 
       deployments.push(env);
-      return { content: [{ type: 'text', text: `Deployed to ${env}. (${deployments.length} total)` }] };
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `Deployed to ${env}. (${deployments.length} total)`,
+          },
+        ],
+      };
     },
   );
 
@@ -135,7 +153,8 @@ export function buildServer() {
     'sendGift',
     {
       title: 'Send a gift',
-      description: 'Send a gift — asks for a delivery address, then drafts a card',
+      description:
+        'Send a gift — asks for a delivery address, then drafts a card',
       inputSchema: z.object({
         recipient: z.string().describe('Who it is for'),
         occasion: z.string().describe('Birthday, thank-you, …'),
@@ -149,16 +168,21 @@ export function buildServer() {
       // Round 1 → ask for the address.
       const address =
         carried?.address ??
-        acceptedContent<{ address: string }>(ctx.mcpReq.inputResponses, 'address')?.address;
+        acceptedContent<{ address: string }>(
+          ctx.mcpReq.inputResponses,
+          'address',
+        )?.address;
 
-      if (!address) {
+      if (address === undefined || address === '') {
         return inputRequired({
           inputRequests: {
             address: inputRequired.elicit({
               message: `Where should ${recipient}'s gift go?`,
               requestedSchema: {
                 type: 'object',
-                properties: { address: { type: 'string', title: 'Delivery address' } },
+                properties: {
+                  address: { type: 'string', title: 'Delivery address' },
+                },
                 required: ['address'],
               },
             }),
@@ -198,10 +222,17 @@ export function buildServer() {
 
       // A sampling result's `content` is one block, or an array of them on the
       // tool-augmented variant. Normalise before reading.
-      const card = drafted.kind === 'sampling' ? textOf(drafted.result.content) : '(no message)';
+      const card =
+        drafted.kind === 'sampling'
+          ? textOf(drafted.result.content)
+          : '(no message)';
+
       return {
         content: [
-          { type: 'text', text: `Gift for ${recipient}\nTo: ${address}\nCard: ${card}` },
+          {
+            type: 'text',
+            text: `Gift for ${recipient}\nTo: ${address}\nCard: ${card}`,
+          },
         ],
       };
     },

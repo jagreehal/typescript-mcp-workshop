@@ -1,3 +1,7 @@
+---
+title: '10. Multi Round-Trip Requests'
+---
+
 # 10. Multi Round-Trip Requests
 
 A tool asks the user something mid-call with no stream left open to ask down.
@@ -63,11 +67,11 @@ pick-one and pick-many with labels a client can render.
 
 ### 2025 vs 2026 shape
 
-| | 2025 | 2026-07-28 |
-|---|---|---|
-| How the server asks | Request down the open SSE/stream | `input_required` result on the POST |
-| Where state lives | Session + open connection | `requestState` + `inputResponses` on retry |
-| Load balancer | Sticky to the stream owner | Any instance can resume |
+|                     | 2025                             | 2026-07-28                                 |
+| ------------------- | -------------------------------- | ------------------------------------------ |
+| How the server asks | Request down the open SSE/stream | `input_required` result on the POST        |
+| Where state lives   | Session + open connection        | `requestState` + `inputResponses` on retry |
+| Load balancer       | Sticky to the stream owner       | Any instance can resume                    |
 
 Sampling and roots are deprecated in this revision ([SEP-2577](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2577)) with a
 twelve-month window. New code should call model providers and pass paths as
@@ -109,9 +113,9 @@ accessor without decoding twice.
 
 ```ts
 const codec = createRequestStateCodec<CarriedState>({
-  key: process.env.MCP_STATE_KEY,          // shared across all instances
+  key: process.env.MCP_STATE_KEY, // shared across all instances
   ttlSeconds: 300,
-  bind: ctx => `${ctx.mcpReq.method}\0${ctx.http?.authInfo?.clientId ?? ''}`,
+  bind: (ctx) => `${ctx.mcpReq.method}\0${ctx.http?.authInfo?.clientId ?? ''}`,
 });
 ```
 

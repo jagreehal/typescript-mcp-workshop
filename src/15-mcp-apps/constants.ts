@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export const PORT = 8099;
 export const MCP_URL = `http://localhost:${PORT}/mcp`;
 
@@ -12,3 +14,22 @@ export const UI_MIME_TYPE = 'text/html;profile=mcp-app';
 
 /** Reverse-DNS, like every extension identifier under SEP-2133. */
 export const UI_EXTENSION_ID = 'io.modelcontextprotocol/ui';
+
+/** `_meta.ui` on a tool: which View it opens, and who may call it. */
+export const ToolUiMeta = z.object({
+  ui: z
+    .object({
+      resourceUri: z.string().optional(),
+      visibility: z.array(z.enum(['model', 'app'])).optional(),
+    })
+    .optional(),
+});
+
+/** `_meta.ui` on the View resource: the domains its CSP may allow. */
+export const ViewUiMeta = z.object({
+  ui: z
+    .object({
+      csp: z.record(z.string(), z.array(z.string())).optional(),
+    })
+    .optional(),
+});

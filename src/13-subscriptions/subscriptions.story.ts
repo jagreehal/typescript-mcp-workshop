@@ -8,7 +8,8 @@
 import { story } from 'executable-stories-vitest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { BUILD_LOG_URI, BUILD_STATUS_URI } from './constants';
 import { buildServer } from './server';
 import type { Client } from '@modelcontextprotocol/client';
@@ -25,11 +26,13 @@ describe('13 — subscriptions', () => {
     client = await connect(URL_, { capabilities: { elicitation: {} } });
   });
   afterAll(async () => {
-    await client?.close();
+    await client.close();
     await server.close();
   });
 
-  it('tells the client which parts of its filter were honoured', async ({ task }) => {
+  it('tells the client which parts of its filter were honoured', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'A negotiated filter, not a hopeful one',
@@ -45,6 +48,7 @@ describe('13 — subscriptions', () => {
 
     story.given('a server with tools and resources, but no prompts');
     story.when('a client asks to watch all three');
+
     const subscription = await client.listen({
       toolsListChanged: true,
       promptsListChanged: true,
@@ -58,17 +62,30 @@ describe('13 — subscriptions', () => {
       label: 'Asked for, versus honoured',
       columns: ['Requested', 'Honoured'],
       rows: [
-        ['toolsListChanged', String(Boolean(subscription.honoredFilter?.toolsListChanged))],
-        ['promptsListChanged', String(Boolean(subscription.honoredFilter?.promptsListChanged))],
-        [BUILD_STATUS_URI, String((subscription.honoredFilter?.resourceSubscriptions ?? []).length > 0)],
+        [
+          'toolsListChanged',
+          String(Boolean(subscription.honoredFilter.toolsListChanged)),
+        ],
+        [
+          'promptsListChanged',
+          String(Boolean(subscription.honoredFilter.promptsListChanged)),
+        ],
+        [
+          BUILD_STATUS_URI,
+          String(
+            (subscription.honoredFilter.resourceSubscriptions ?? []).length > 0,
+          ),
+        ],
       ],
     });
 
     story.and('prompts fell out, because the server has none to change');
-    expect(subscription.honoredFilter?.promptsListChanged ?? false).toBe(false);
+    expect(subscription.honoredFilter.promptsListChanged ?? false).toBe(false);
   });
 
-  it('delivers the resource that was asked for, and not the one that was not', async ({ task }) => {
+  it('delivers the resource that was asked for, and not the one that was not', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'The filter is enforced server-side',
@@ -80,10 +97,9 @@ describe('13 — subscriptions', () => {
       ].join('\n'),
     });
 
-    const seen: string[] = [];
-    client.setNotificationHandler('notifications/resources/updated', async (note) => {
-      const params = note.params as { uri?: string };
-      if (params.uri) seen.push(params.uri);
+    const seen: Array<string> = [];
+    client.setNotificationHandler('notifications/resources/updated', (note) => {
+      seen.push(note.params.uri);
     });
 
     story.given('a client listening to the build status only');
@@ -92,7 +108,9 @@ describe('13 — subscriptions', () => {
     story.when('the server updates both the status and the log');
     server.handler.notify.resourceUpdated(BUILD_STATUS_URI);
     server.handler.notify.resourceUpdated(BUILD_LOG_URI);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300);
+    });
 
     story.then('only the subscribed URI arrives');
     expect(seen).toContain(BUILD_STATUS_URI);

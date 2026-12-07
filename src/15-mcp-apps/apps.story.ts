@@ -8,8 +8,9 @@
 import { story } from 'executable-stories-vitest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
-import { UI_MIME_TYPE, VIEW_URI } from './constants';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
+import { ToolUiMeta, UI_MIME_TYPE, VIEW_URI } from './constants';
 import { buildServer } from './server';
 import type { Client } from '@modelcontextprotocol/client';
 
@@ -24,12 +25,15 @@ describe('15 — MCP Apps', () => {
     server = await serveHttp(buildServer, PORT);
     client = await connect(URL_);
   });
+
   afterAll(async () => {
-    await client?.close();
+    await client.close();
     await server.close();
   });
 
-  it('declares its View up front, so a host can review it before rendering', async ({ task }) => {
+  it('declares its View up front, so a host can review it before rendering', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'The template is a resource, not a payload',
@@ -50,7 +54,8 @@ describe('15 — MCP Apps', () => {
     expect(showSales).toBeDefined();
 
     story.then('the tool points at a resource URI rather than carrying markup');
-    const ui = (showSales?._meta as { ui?: { resourceUri?: string } } | undefined)?.ui;
+    const ui = ToolUiMeta.safeParse(showSales?._meta).data?.ui;
+
     expect(ui?.resourceUri).toBe(VIEW_URI);
 
     story.and('that resource is declared, typed as an MCP App, and cacheable');
@@ -67,7 +72,9 @@ describe('15 — MCP Apps', () => {
     });
   });
 
-  it('marks a button app-only, so it costs the model no tokens', async ({ task }) => {
+  it('marks a button app-only, so it costs the model no tokens', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'visibility is a token-budget decision',
@@ -76,7 +83,7 @@ describe('15 — MCP Apps', () => {
         "`visibility: ['app']`. A host that honours that keeps it out of the tool",
         'list the model sees.',
         '',
-        'The filtering is the host\'s job, not the server\'s — which is why the',
+        "The filtering is the host's job, not the server's — which is why the",
         'tool is still present on the wire here. What the server owes is an honest',
         'declaration, and that is what this pins.',
       ].join('\n'),
@@ -88,8 +95,10 @@ describe('15 — MCP Apps', () => {
     const forApp = tools.tools.find((tool) => tool.name === 'refresh_sales');
 
     story.then('each declares who it is for');
-    const visibilityOf = (tool: typeof forModel) =>
-      (tool?._meta as { ui?: { visibility?: string[] } } | undefined)?.ui?.visibility ?? [];
+
+    const visibilityOf = (tool: typeof forModel): Array<string> =>
+      ToolUiMeta.safeParse(tool?._meta).data?.ui?.visibility ?? [];
+
     expect(visibilityOf(forModel)).toContain('model');
     expect(visibilityOf(forApp)).toEqual(['app']);
 
@@ -103,11 +112,18 @@ describe('15 — MCP Apps', () => {
     });
 
     story.and('the app-only tool still works when the View calls it');
-    const refreshed = await client.callTool({ name: 'refresh_sales', arguments: {} });
+
+    const refreshed = await client.callTool({
+      name: 'refresh_sales',
+      arguments: {},
+    });
+
     expect(refreshed.isError ?? false).toBe(false);
   });
 
-  it('returns data for the View to render, not the rendering itself', async ({ task }) => {
+  it('returns data for the View to render, not the rendering itself', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'The tool still returns data',

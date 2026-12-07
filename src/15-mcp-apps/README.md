@@ -1,3 +1,7 @@
+---
+title: '15. MCP Apps'
+---
+
 # 15. MCP Apps
 
 A tool that ships a user interface, rendered by the host in a sandboxed iframe
@@ -31,14 +35,23 @@ pnpm example:15:host      # then open http://localhost:8100
 An app is a resource and a tool, tied together by a URI.
 
 ```ts
-server.registerTool('show_sales', {
-  inputSchema: z.object({}),
-  _meta: { ui: { resourceUri: 'ui://sales/dashboard.html' } },
-}, handler);
+server.registerTool(
+  'show_sales',
+  {
+    inputSchema: z.object({}),
+    _meta: { ui: { resourceUri: 'ui://sales/dashboard.html' } },
+  },
+  handler,
+);
 
-server.registerResource('sales-dashboard', 'ui://sales/dashboard.html', {
-  mimeType: 'text/html;profile=mcp-app',
-}, async () => ({ contents: [{ uri, mimeType, text: html }] }));
+server.registerResource(
+  'sales-dashboard',
+  'ui://sales/dashboard.html',
+  {
+    mimeType: 'text/html;profile=mcp-app',
+  },
+  async () => ({ contents: [{ uri, mimeType, text: html }] }),
+);
 ```
 
 Templates are declared up front, not returned with the result. That is what
@@ -128,9 +141,11 @@ calling. The decision moves into the handler, where the envelope is readable:
 ```ts
 async (args, ctx) => {
   const capabilities = ctx.mcpReq.envelope?.[CLIENT_CAPABILITIES_META_KEY];
-  const hostSupportsUi = Boolean(capabilities?.extensions?.['io.modelcontextprotocol/ui']);
+  const hostSupportsUi = Boolean(
+    capabilities?.extensions?.['io.modelcontextprotocol/ui'],
+  );
   // …
-}
+};
 ```
 
 In practice this costs you little, because the rule that matters is the same
@@ -213,13 +228,13 @@ Add a second View for a `show_forecast` tool that shares the same
 
 ## If it breaks
 
-| Symptom | Likely cause |
-|---|---|
-| The View renders but stays empty | The host sent `tool-result` before `ui/notifications/initialized` |
-| Nothing loads in the iframe | The CSP has no `script-src` for what your page uses |
+| Symptom                                | Likely cause                                                                      |
+| -------------------------------------- | --------------------------------------------------------------------------------- |
+| The View renders but stays empty       | The host sent `tool-result` before `ui/notifications/initialized`                 |
+| Nothing loads in the iframe            | The CSP has no `script-src` for what your page uses                               |
 | A fetch inside the View fails silently | Its origin is not in `connectDomains`; CSP blocks and the browser console says so |
-| The server reports "no UI support" | The client did not declare `extensions` in its capabilities |
-| `tools/call` from the View hangs | The host is not forwarding it; check `event.source` and the method allowlist |
+| The server reports "no UI support"     | The client did not declare `extensions` in its capabilities                       |
+| `tools/call` from the View hangs       | The host is not forwarding it; check `event.source` and the method allowlist      |
 
 ## Related
 

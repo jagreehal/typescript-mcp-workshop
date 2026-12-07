@@ -6,7 +6,7 @@ import { USER_SERVER_PORT } from './constants';
 import { findByEmail, findById, users } from './users';
 
 /** The directory service: it knows who people are, and nothing about money. */
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'user-service', version: '2.0.0' },
     { capabilities: { tools: {} } },
@@ -21,13 +21,22 @@ export function buildServer() {
       outputSchema: z.object({ id: z.string(), name: z.string() }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async ({ email }) => {
+    ({ email }) => {
       const user = findByEmail(email);
+
       if (!user) {
-        return { isError: true, content: [{ type: 'text', text: `No user with email ${email}` }] };
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `No user with email ${email}` }],
+        };
       }
+
       const output = { id: user.id, name: user.name };
-      return { content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output };
+
+      return {
+        content: [{ type: 'text', text: JSON.stringify(output) }],
+        structuredContent: output,
+      };
     },
   );
 
@@ -39,10 +48,19 @@ export function buildServer() {
       inputSchema: z.object({ id: z.string().describe('User ID') }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async ({ id }) => {
+    ({ id }) => {
       const user = findById(id);
-      if (!user) return { isError: true, content: [{ type: 'text', text: `No user with id ${id}` }] };
-      return { content: [{ type: 'text', text: JSON.stringify(user, null, 2) }] };
+
+      if (!user) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `No user with id ${id}` }],
+        };
+      }
+
+      return {
+        content: [{ type: 'text', text: JSON.stringify(user, null, 2) }],
+      };
     },
   );
 
@@ -54,7 +72,7 @@ export function buildServer() {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async () => ({
+    () => ({
       content: [
         {
           type: 'text',

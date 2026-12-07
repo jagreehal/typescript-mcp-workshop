@@ -9,7 +9,8 @@
 import { story } from 'executable-stories-vitest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { buildServer } from './server';
 import type { Client } from '@modelcontextprotocol/client';
 
@@ -25,11 +26,13 @@ describe('01 — tools', () => {
     client = await connect(URL_);
   });
   afterAll(async () => {
-    await client?.close();
+    await client.close();
     await server.close();
   });
 
-  it('returns a typed result the model can use without parsing prose', async ({ task }) => {
+  it('returns a typed result the model can use without parsing prose', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'structuredContent, not just text',
@@ -42,7 +45,11 @@ describe('01 — tools', () => {
 
     story.given('a divide tool that declares an output schema');
     story.when('it is called with 10 and 4');
-    const result = await client.callTool({ name: 'divide', arguments: { a: 10, b: 4 } });
+
+    const result = await client.callTool({
+      name: 'divide',
+      arguments: { a: 10, b: 4 },
+    });
 
     story.then('the answer arrives as data, not only as prose');
     expect(result.structuredContent).toEqual({ result: 2.5 });
@@ -60,7 +67,9 @@ describe('01 — tools', () => {
     });
   });
 
-  it('reports a tool-level failure as a result, not a protocol error', async ({ task }) => {
+  it('reports a tool-level failure as a result, not a protocol error', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'isError is a result',
@@ -76,17 +85,28 @@ describe('01 — tools', () => {
 
     story.given('a divide tool');
     story.when('it is asked to divide by zero');
-    const result = await client.callTool({ name: 'divide', arguments: { a: 1, b: 0 } });
+
+    const result = await client.callTool({
+      name: 'divide',
+      arguments: { a: 1, b: 0 },
+    });
 
     story.then('the failure comes back as a readable result');
     expect(result.isError).toBe(true);
 
     story.and('the connection is still usable');
-    const after = await client.callTool({ name: 'divide', arguments: { a: 4, b: 2 } });
+
+    const after = await client.callTool({
+      name: 'divide',
+      arguments: { a: 4, b: 2 },
+    });
+
     expect(after.structuredContent).toEqual({ result: 2 });
   });
 
-  it('separates a bad argument from a tool that does not exist', async ({ task }) => {
+  it('separates a bad argument from a tool that does not exist', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'The other half of the distinction',
@@ -96,19 +116,25 @@ describe('01 — tools', () => {
         'model can correct itself and retry.',
         '',
         'A tool that does not exist is different: nothing about the request makes',
-        'sense, so it is a JSON-RPC `-32601` and never reaches a handler.',
+        'sense, so it is a JSON-RPC `-32602` Invalid Params and never reaches a handler.',
       ].join('\n'),
     });
 
     story.given('an add tool whose schema requires two numbers');
     story.when('a caller sends a word where a number belongs');
-    const bad = await client.callTool({ name: 'add', arguments: { a: 'two', b: 3 } });
+
+    const bad = await client.callTool({
+      name: 'add',
+      arguments: { a: 'two', b: 3 },
+    });
 
     story.then('validation fails as a readable result, naming the field');
     expect(bad.isError).toBe(true);
     expect(JSON.stringify(bad.content)).toContain('Invalid arguments');
 
     story.and('a tool that does not exist is a protocol error instead');
-    await expect(client.callTool({ name: 'no_such_tool', arguments: {} })).rejects.toThrow();
+    await expect(
+      client.callTool({ name: 'no_such_tool', arguments: {} }),
+    ).rejects.toMatchObject({ code: -32602 });
   });
 });

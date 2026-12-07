@@ -1,11 +1,11 @@
-name: Story report
+name: Site and story report
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# Pages needs these; the report is a build artifact, so nothing is committed.
+# Pages needs these; the site and the report are build artifacts, so nothing is committed.
 permissions:
   contents: read
   pages: write
@@ -19,13 +19,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
-          version: 11.18.0
+          version: 12.26.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'pnpm'
@@ -37,9 +37,13 @@ jobs:
       - name: Run stories
         run: pnpm test:story
 
-      - uses: actions/upload-pages-artifact@v3
+      # The site is the READMEs; the report sits beside it at /report/.
+      - name: Build site
+        run: pnpm docs:build && cp -r reports site/dist/report
+
+      - uses: actions/upload-pages-artifact@v5
         with:
-          path: reports
+          path: site/dist
 
   deploy:
     needs: build
@@ -49,4 +53,4 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

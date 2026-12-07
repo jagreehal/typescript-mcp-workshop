@@ -1,3 +1,7 @@
+---
+title: '04. stdio and the filesystem'
+---
+
 # 04. stdio and the filesystem
 
 A local server over stdin and stdout. The client spawns the process; the
@@ -80,11 +84,11 @@ child. Your transport spawns once, after the era is known.
 
 ## If it breaks
 
-| Symptom | Likely cause |
-|---|---|
-| Client JSON parse errors / hung connect | Server wrote to stdout |
-| Traversal appears to work | Check skipped resolve, or root set too wide |
-| Long stall then legacy fallback | `auto` probe against a server that ignores unknown pre-handshake input; pin era or expose `auto` behind a flag ([module 07](../07-playwright-demo)) |
+| Symptom                                 | Likely cause                                                                                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Client JSON parse errors / hung connect | Server wrote to stdout                                                                                                                              |
+| Traversal appears to work               | Check skipped resolve, or root set too wide                                                                                                         |
+| Long stall then legacy fallback         | `auto` probe against a server that ignores unknown pre-handshake input; pin era or expose `auto` behind a flag ([module 07](../07-playwright-demo)) |
 
 ## Stretch
 

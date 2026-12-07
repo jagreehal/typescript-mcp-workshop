@@ -1,3 +1,7 @@
+---
+title: "Threats, and which module answers each one"
+---
+
 # Threats, and which module answers each one
 
 Read this before you ship. The modules teach mechanisms; this page names the

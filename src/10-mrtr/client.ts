@@ -1,4 +1,7 @@
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from '@modelcontextprotocol/client';
 import { generateText } from 'ai';
 import { renderContent } from '../shared/ai-tools';
 import { model } from '../model';
@@ -30,23 +33,30 @@ const client = new Client(
 
 // Stands in for a UI prompt. A real host renders `requestedSchema` as a form
 // and waits for a human — which is exactly why this must not block a stream.
-client.setRequestHandler('elicitation/create', async (request) => {
-  const params = request.params as { message?: string };
-  console.log(`\n   💬 server asks: ${params.message}`);
+client.setRequestHandler('elicitation/create', (request) => {
+  console.log(`\n   💬 server asks: ${request.params.message}`);
 
   const answer = scriptedAnswers.shift();
+
   console.log(`   👤 user answers: ${JSON.stringify(answer)}`);
+
   return { action: 'accept', content: answer ?? {} };
 });
 
 // The client owns the model — that is the whole point of sampling. The server
 // asked for a completion without ever holding an API key.
 client.setRequestHandler('sampling/createMessage', async (request) => {
-  const params = request.params as { messages: { content: { type: string; text?: string } }[] };
-  const prompt = params.messages.map((message) => message.content.text ?? '').join('\n');
-  console.log(`\n   🧠 server asks the CLIENT's model: ${prompt.slice(0, 70)}…`);
+  const prompt = request.params.messages
+    .flatMap((message) => [message.content].flat())
+    .map((block) => (block.type === 'text' ? block.text : ''))
+    .join('\n');
+
+  console.log(
+    `\n   🧠 server asks the CLIENT's model: ${prompt.slice(0, 70)}…`,
+  );
 
   const { text } = await generateText({ model, prompt });
+
   return {
     model: 'client-side-model',
     role: 'assistant' as const,
@@ -55,31 +65,53 @@ client.setRequestHandler('sampling/createMessage', async (request) => {
 });
 
 /** Elicitation answers are flat primitives on the wire, not arbitrary JSON. */
-const scriptedAnswers: Record<string, string | number | boolean | string[]>[] = [
+const scriptedAnswers: Array<
+  Record<string, string | number | boolean | Array<string>>
+> = [
   { confirm: false }, // deploy to production — declined
   { confirm: true }, // deploy to staging — approved
   { address: '221B Baker Street, London' }, // sendGift round 1
 ];
 
 await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL)));
+
 console.log(`🔌 connected — protocol era: ${client.getProtocolEra()}`);
 
 console.log('\n1️⃣  deploy to production (the user says no)');
-const declined = await client.callTool({ name: 'deploy', arguments: { env: 'production' } });
+
+const declined = await client.callTool({
+  name: 'deploy',
+  arguments: { env: 'production' },
+});
+
 console.log(`   → ${renderContent(declined.content)}`);
 
 console.log('\n2️⃣  deploy to staging (the user says yes)');
-const approved = await client.callTool({ name: 'deploy', arguments: { env: 'staging' } });
+
+const approved = await client.callTool({
+  name: 'deploy',
+  arguments: { env: 'staging' },
+});
+
 console.log(`   → ${renderContent(approved.content)}`);
 
-console.log('\n3️⃣  sendGift — two rounds: an elicitation, then a sampling call');
+console.log(
+  '\n3️⃣  sendGift — two rounds: an elicitation, then a sampling call',
+);
+
 const gift = await client.callTool({
   name: 'sendGift',
   arguments: { recipient: 'Ada', occasion: 'birthday' },
 });
+
 console.log(`\n   → ${renderContent(gift.content)}`);
 
-console.log('\n   One `callTool` from the caller\'s point of view. Three HTTP exchanges');
-console.log('   on the wire, each independently routable. No stream stayed open.\n');
+console.log(
+  "\n   One `callTool` from the caller's point of view. Three HTTP exchanges",
+);
+
+console.log(
+  '   on the wire, each independently routable. No stream stayed open.\n',
+);
 
 await client.close();

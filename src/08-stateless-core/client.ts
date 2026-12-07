@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { renderContent } from '../shared/ai-tools';
 import { connectWhenReady } from '../shared/connect';
 import { MCP_URL } from './constants';
@@ -19,30 +20,62 @@ const client = await connectWhenReady(MCP_URL, { era: { pin: '2026-07-28' } });
 // The optional capability probe. A client that wants the catalog up front asks
 // for it explicitly — it is no longer forced on every connection as a handshake.
 console.log('\n🔎 server/discover:');
+
 const discovered = await client.listTools();
-console.log(`   tools: ${discovered.tools.map((tool) => tool.name).join(', ')}`);
-console.log(`   cache: ttlMs=${discovered.ttlMs ?? 0} scope=${discovered.cacheScope ?? 'private'}`);
+
+console.log(
+  `   tools: ${discovered.tools.map((tool) => tool.name).join(', ')}`,
+);
+
+// The cache hints are optional on the wire: absent means "immediately stale" and
+// "private", so parse them with those defaults.
+const cache = z
+  .object({
+    ttlMs: z.number().default(0),
+    cacheScope: z.string().default('private'),
+  })
+  .parse(discovered);
+
+console.log(`   cache: ttlMs=${cache.ttlMs} scope=${cache.cacheScope}`);
 
 console.log('\n📍 Six calls, one connection — watch the instance change:');
+
 for (let call = 1; call <= 6; call++) {
   const result = await client.callTool({ name: 'whereAmI', arguments: {} });
   console.log(`   call ${call}: ${renderContent(result.content)}`);
 }
 
-console.log('\n🛒 State without a session — an explicit handle the model can see:');
+console.log(
+  '\n🛒 State without a session — an explicit handle the model can see:',
+);
+
 const started = await client.callTool({ name: 'startCart', arguments: {} });
 const handle = renderContent(started.content).match(/cart_[a-z0-9]+/)?.[0];
+
 console.log(`   ${renderContent(started.content)}`);
 
-if (handle) {
+if (handle !== undefined) {
   for (const item of ['espresso machine', 'burr grinder', 'scales']) {
-    const added = await client.callTool({ name: 'addItem', arguments: { cartId: handle, item } });
+    const added = await client.callTool({
+      name: 'addItem',
+      arguments: { cartId: handle, item },
+    });
+
     console.log(`   ${renderContent(added.content)}`);
   }
-  const view = await client.callTool({ name: 'viewCart', arguments: { cartId: handle } });
+
+  const view = await client.callTool({
+    name: 'viewCart',
+    arguments: { cartId: handle },
+  });
+
   console.log(`   ${renderContent(view.content)}`);
-  console.log('\n   Each of those landed on a different instance. The cart survived because');
-  console.log('   the handle travelled in the arguments, not in a session header.\n');
+  console.log(
+    '\n   Each of those landed on a different instance. The cart survived because',
+  );
+  console.log(
+    '   the handle travelled in the arguments, not in a session header.\n',
+  );
 }
 
 await client.close();

@@ -15,7 +15,8 @@ import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { buildServer } from '../01-tools-only/server';
 
 const PORT = 8384;
@@ -41,7 +42,7 @@ describe('07 — meeting a server from another era', () => {
         'client probes, gets no modern evidence back, and falls back to the plain',
         '`initialize` handshake.',
         '',
-        'The mirror of that is `legacy: \'stateless\'` on the server: one factory,',
+        "The mirror of that is `legacy: 'stateless'` on the server: one factory,",
         'both eras, no second definition of the tools to drift.',
       ].join('\n'),
     });
@@ -67,19 +68,29 @@ describe('07 — meeting a server from another era', () => {
       expect(modern.getProtocolEra()).toBe('modern');
       expect(legacy.getProtocolEra()).toBe('legacy');
 
-      story.and('both see the same tools, because there is only one definition');
+      story.and(
+        'both see the same tools, because there is only one definition',
+      );
       const modernListing = await modern.listTools();
       const legacyListing = await legacy.listTools();
-      const modernTools = modernListing.tools.map((t) => t.name).sort();
-      const legacyTools = legacyListing.tools.map((t) => t.name).sort();
+      const modernTools = modernListing.tools.map((t) => t.name).toSorted();
+      const legacyTools = legacyListing.tools.map((t) => t.name).toSorted();
       expect(modernTools).toEqual(legacyTools);
 
       story.table({
         label: 'Same server, two eras',
         columns: ['Client', 'Negotiated era', 'Tools seen'],
         rows: [
-          ['pinned 2026-07-28', modern.getProtocolEra() ?? 'unknown', String(modernTools.length)],
-          ['pinned legacy', legacy.getProtocolEra() ?? 'unknown', String(legacyTools.length)],
+          [
+            'pinned 2026-07-28',
+            modern.getProtocolEra() ?? 'unknown',
+            String(modernTools.length),
+          ],
+          [
+            'pinned legacy',
+            legacy.getProtocolEra() ?? 'unknown',
+            String(legacyTools.length),
+          ],
         ],
       });
     } finally {
@@ -88,7 +99,9 @@ describe('07 — meeting a server from another era', () => {
     }
   });
 
-  it('falls back to 2025 against a real v1 server, without being told to', async ({ task }) => {
+  it('falls back to 2025 against a real v1 server, without being told to', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'The third-party half',
@@ -108,10 +121,12 @@ describe('07 — meeting a server from another era', () => {
     });
 
     story.given('the real @playwright/mcp, spawned over stdio');
+
     const client = new Client(
       { name: 'negotiation-story', version: '2.0.0' },
       { versionNegotiation: { mode: 'auto' } },
     );
+
     await client.connect(
       new StdioClientTransport({
         // The binary pnpm linked for the devDependency, so the story does not
@@ -125,7 +140,9 @@ describe('07 — meeting a server from another era', () => {
       story.when('a 2026-07-28 client connects with mode auto');
       const era = client.getProtocolEra();
 
-      story.then('it settles on the legacy lane, because that is all the server has');
+      story.then(
+        'it settles on the legacy lane, because that is all the server has',
+      );
       expect(era).toBe('legacy');
 
       story.and('the catalog reads normally over the older protocol');
@@ -161,6 +178,7 @@ describe('07 — meeting a server from another era', () => {
     story.given('a server that does speak 2026-07-28');
     story.when('a client connects with mode auto');
     const auto = await connect(URL_, { era: 'auto' });
+
     try {
       story.then('it settles on the modern lane, not the fallback');
       expect(auto.getProtocolEra()).toBe('modern');

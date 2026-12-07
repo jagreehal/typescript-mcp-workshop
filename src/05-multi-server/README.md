@@ -1,3 +1,7 @@
+---
+title: '05. Multiple servers'
+---
+
 # 05. Multiple servers
 
 One agent, two independent MCP servers, prefixed tool namespaces.

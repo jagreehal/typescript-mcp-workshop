@@ -1,8 +1,8 @@
 import {
   Client,
   StreamableHTTPClientTransport,
-  type ClientCapabilities,
 } from '@modelcontextprotocol/client';
+import type { ClientCapabilities } from '@modelcontextprotocol/client';
 
 const CLIENT_INFO = { name: 'typescript-mcp-workshop', version: '2.0.0' };
 
@@ -26,17 +26,26 @@ export type ConnectOptions = {
 };
 
 /** Connect to an HTTP MCP server and report which era was negotiated. */
-export async function connect(url: string, options: ConnectOptions = {}): Promise<Client> {
+export async function connect(
+  url: string,
+  options: ConnectOptions = {},
+): Promise<Client> {
   const { era = 'auto', headers, capabilities } = options;
 
-  const client = new Client(CLIENT_INFO, { versionNegotiation: { mode: era }, capabilities });
+  const client = new Client(CLIENT_INFO, {
+    versionNegotiation: { mode: era },
+    capabilities,
+  });
 
   const transport = new StreamableHTTPClientTransport(new URL(url), {
     requestInit: headers ? { headers } : undefined,
   });
 
   await client.connect(transport);
-  console.log(`🔌 connected to ${url} — protocol era: ${client.getProtocolEra()}`);
+  console.log(
+    `🔌 connected to ${url} — protocol era: ${client.getProtocolEra()}`,
+  );
+
   return client;
 }
 
@@ -51,8 +60,13 @@ export async function connectWhenReady(
     try {
       return await connect(url, connectOptions);
     } catch (error) {
-      if (attempt >= attempts) throw error;
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (attempt >= attempts) {
+        throw error;
+      }
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, delayMs);
+      });
     }
   }
 }

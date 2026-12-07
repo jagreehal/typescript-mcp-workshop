@@ -1,3 +1,7 @@
+---
+title: '14. Tasks'
+---
+
 # 14. Tasks
 
 Long-running work without holding a connection open. The
@@ -53,20 +57,20 @@ Then a `tools/call` that would block answers with a handle instead:
     "taskId": "task_a1b2",
     "status": "working",
     "ttlMs": 300000,
-    "pollIntervalMs": 400
-  }
+    "pollIntervalMs": 400,
+  },
 }
 ```
 
 The client polls `tasks/get` until the status is terminal.
 
-| Status | Terminal | Meaning |
-|---|---|---|
-| `working` | no | in progress |
-| `input_required` | no | needs client input via `tasks/update` |
-| `completed` | yes | `result` holds what the call would have returned |
-| `failed` | yes | `error` holds the JSON-RPC error |
-| `cancelled` | yes | cancellation was honoured |
+| Status           | Terminal | Meaning                                          |
+| ---------------- | -------- | ------------------------------------------------ |
+| `working`        | no       | in progress                                      |
+| `input_required` | no       | needs client input via `tasks/update`            |
+| `completed`      | yes      | `result` holds what the call would have returned |
+| `failed`         | yes      | `error` holds the JSON-RPC error                 |
+| `cancelled`      | yes      | cancellation was honoured                        |
 
 `input_required` is the one row that needs a reply rather than another poll.
 The client answers with `tasks/update`, keyed the same way MRTR keys its
@@ -77,8 +81,10 @@ The client answers with `tasks/update`, keyed the same way MRTR keys its
   "method": "tasks/update",
   "params": {
     "taskId": "task_a1b2",
-    "inputResponses": { "confirm": { "action": "accept", "content": { "confirm": true } } }
-  }
+    "inputResponses": {
+      "confirm": { "action": "accept", "content": { "confirm": true } },
+    },
+  },
 }
 ```
 
@@ -94,7 +100,7 @@ A client that calls `tasks/get` without having declared the extension gets
 ## This module's shape
 
 **The TypeScript SDK v2.0.0 has no runtime for this extension.** It ships the
-task wire *types* for interoperability with 2025-11-25 peers and stops there.
+task wire _types_ for interoperability with 2025-11-25 peers and stops there.
 From `@modelcontextprotocol/server`:
 
 > Task methods are 2025-11-25 wire vocabulary with no SDK runtime: the task
@@ -144,7 +150,7 @@ acknowledges a cancel but is not obliged to stop the work.
 
 ```ts
 const job = await jobs.get(jobId);
-if (!job || job.status !== 'working') return;   // expired, or cancelled meanwhile
+if (!job || job.status !== 'working') return; // expired, or cancelled meanwhile
 mutate(job);
 await jobs.set(jobId, job);
 ```
