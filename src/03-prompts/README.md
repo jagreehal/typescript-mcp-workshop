@@ -1,3 +1,7 @@
+---
+title: '03. Prompts'
+---
+
 # 03. Prompts
 
 Parameterised message templates a user picks: the slash commands in a host UI.
@@ -25,12 +29,12 @@ autocompletable. The client calls `completion/complete` while the user types.
 > Put `.describe()` **inside** `completable()`. Chain it afterwards and you get
 > a fresh schema with no completable marker. The SDK skips registering a
 > `completion/complete` handler, and the call dies with `-32601 Method not
-> found`. Chaining `.optional()` afterwards is fine: the SDK unwraps optionals
+found`. Chaining `.optional()` afterwards is fine: the SDK unwraps optionals
 > before it checks.
 >
 > ```ts
-> completable(z.string().describe('Language'), cb).optional()   // works
-> completable(z.string(), cb).describe('Language').optional()   // fails, silent
+> completable(z.string().describe('Language'), cb).optional(); // works
+> completable(z.string(), cb).describe('Language').optional(); // fails, silent
 > ```
 
 **No `system` role.** Prompt messages carry `user` or `assistant`. Put

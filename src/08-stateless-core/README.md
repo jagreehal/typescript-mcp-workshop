@@ -1,3 +1,7 @@
+---
+title: '08. The stateless core'
+---
+
 # 08. The stateless core
 
 The headline change in 2026-07-28. Two identical instances behind a round-robin
@@ -87,7 +91,7 @@ expiry.
 ```ts
 const cart = await carts.get(cartId);
 cart.push(item);
-await carts.set(cartId, cart);   // without this line, nothing happened
+await carts.set(cartId, cart); // without this line, nothing happened
 ```
 
 The in-memory store hands back the same array, so the write looks redundant

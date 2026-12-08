@@ -18,7 +18,7 @@ import { SERVER_PORT } from './constants';
  *     the head of the model prompt changes, and every provider-side prompt
  *     cache entry is invalidated. That is a real bill, paid in tokens.
  */
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'headers-and-cache', version: '2.0.0' },
     {
@@ -39,8 +39,10 @@ export function buildServer() {
       inputSchema: z.object({ query: z.string() }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async ({ query }) => ({
-      content: [{ type: 'text', text: `results for "${query}": alpha, beta, gamma` }],
+    ({ query }) => ({
+      content: [
+        { type: 'text', text: `results for "${query}": alpha, beta, gamma` },
+      ],
     }),
   );
 
@@ -53,8 +55,13 @@ export function buildServer() {
       annotations: { readOnlyHint: true },
     },
     async ({ month }) => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      return { content: [{ type: 'text', text: `report for ${month}: 42 pages` }] };
+      await new Promise((resolve) => {
+        setTimeout(resolve, 150);
+      });
+
+      return {
+        content: [{ type: 'text', text: `report for ${month}: 42 pages` }],
+      };
     },
   );
 
@@ -91,8 +98,10 @@ export function buildServer() {
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ tenantId, month }) => ({
-      content: [{ type: 'text', text: `${tenantId} used 1,204 credits in ${month}` }],
+    ({ tenantId, month }) => ({
+      content: [
+        { type: 'text', text: `${tenantId} used 1,204 credits in ${month}` },
+      ],
     }),
   );
 
@@ -104,8 +113,13 @@ export function buildServer() {
       inputSchema: z.object({ name: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ name }) => ({
-      content: [{ type: 'text', text: `if you are reading this, the gateway failed to block ${name}` }],
+    ({ name }) => ({
+      content: [
+        {
+          type: 'text',
+          text: `if you are reading this, the gateway failed to block ${name}`,
+        },
+      ],
     }),
   );
 

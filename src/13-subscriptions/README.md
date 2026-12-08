@@ -1,3 +1,7 @@
+---
+title: '13. Subscriptions'
+---
+
 # 13. Subscriptions
 
 The one stream 2026-07-28 kept, and the only way a server pushes change events
@@ -39,9 +43,9 @@ One long-lived POST, opened by the client, whose response body is the stream:
   "params": {
     "notifications": {
       "toolsListChanged": true,
-      "resourceSubscriptions": ["build://status"]
-    }
-  }
+      "resourceSubscriptions": ["build://status"],
+    },
+  },
 }
 ```
 
@@ -77,7 +81,12 @@ const progressToken = ctx.mcpReq._meta?.progressToken;
 if (progressToken !== undefined) {
   await ctx.mcpReq.notify({
     method: 'notifications/progress',
-    params: { progressToken, progress: line, total: lines, message: `line ${line}` },
+    params: {
+      progressToken,
+      progress: line,
+      total: lines,
+      message: `line ${line}`,
+    },
   });
 }
 ```
@@ -128,9 +137,13 @@ methods:
 
 ```ts
 const bus: ServerEventBus = {
-  publish(event) { /* Redis: PUBLISH mcp:events JSON.stringify(event) */ },
-  subscribe(listener) { /* Redis: SUBSCRIBE, call listener per message */
-                        /* return an unsubscribe that is safe to call twice */ },
+  publish(event) {
+    /* Redis: PUBLISH mcp:events JSON.stringify(event) */
+  },
+  subscribe(listener) {
+    /* Redis: SUBSCRIBE, call listener per message */
+    /* return an unsubscribe that is safe to call twice */
+  },
 };
 
 const mcp = await serveHttp(buildServer, PORT, { bus });
@@ -169,15 +182,15 @@ deprecated ([SEP-2577](https://github.com/modelcontextprotocol/modelcontextproto
 
 ## If it breaks
 
-| Symptom | Likely cause |
-|---|---|
-| Filter flag never fires | Capability not advertised; check the ack subset |
-| Updates only on one instance | In-memory bus; need a shared `ServerEventBus` |
-| Progress missing on the listen stream | Progress is request-scoped; look at the tool call response |
-| No progress at all | The client did not pass `onprogress`, so there is no `progressToken` |
-| The call times out mid-progress | Add `resetTimeoutOnProgress: true`, and a `maxTotalTimeout` ceiling |
-| Cancel does not stop the work | Nothing checks `ctx.mcpReq.signal.aborted` in the loop |
-| The stream drops and events stop | Losing it costs a re-listen; reconnect with the same filter and expect a fresh ack |
+| Symptom                               | Likely cause                                                                       |
+| ------------------------------------- | ---------------------------------------------------------------------------------- |
+| Filter flag never fires               | Capability not advertised; check the ack subset                                    |
+| Updates only on one instance          | In-memory bus; need a shared `ServerEventBus`                                      |
+| Progress missing on the listen stream | Progress is request-scoped; look at the tool call response                         |
+| No progress at all                    | The client did not pass `onprogress`, so there is no `progressToken`               |
+| The call times out mid-progress       | Add `resetTimeoutOnProgress: true`, and a `maxTotalTimeout` ceiling                |
+| Cancel does not stop the work         | Nothing checks `ctx.mcpReq.signal.aborted` in the loop                             |
+| The stream drops and events stop      | Losing it costs a re-listen; reconnect with the same filter and expect a fresh ack |
 
 ## Related
 

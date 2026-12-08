@@ -1,3 +1,7 @@
+---
+title: "Migrating from 2025-11-25 to 2026-07-28"
+---
+
 # Migrating from 2025-11-25 to 2026-07-28
 
 Every change in the revision, and the module that runs it.

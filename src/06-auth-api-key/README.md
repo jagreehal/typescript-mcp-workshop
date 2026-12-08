@@ -1,3 +1,7 @@
+---
+title: '06. API-key auth'
+---
+
 # 06. API-key auth
 
 The smallest auth that still counts, and how identity reaches a tool handler on
@@ -57,14 +61,14 @@ Binding loopback is not sufficient on its own, which is why both run.
 
 ## Threat notes
 
-| Risk | This module |
-|---|---|
-| Missing auth | Unauthenticated call rejected at the gate |
-| Scope creep | Alice cannot write; Bob can |
-| Secret exposure | Keys live in env / constants for the demo; production uses a secret store |
-| Token passthrough | Audience checked against this server; nothing is forwarded |
-| DNS rebinding | `Host` and `Origin` validated in `shared/serve.ts` |
-| Timing attack | `timingSafeEqual`, never `===` |
+| Risk              | This module                                                               |
+| ----------------- | ------------------------------------------------------------------------- |
+| Missing auth      | Unauthenticated call rejected at the gate                                 |
+| Scope creep       | Alice cannot write; Bob can                                               |
+| Secret exposure   | Keys live in env / constants for the demo; production uses a secret store |
+| Token passthrough | Audience checked against this server; nothing is forwarded                |
+| DNS rebinding     | `Host` and `Origin` validated in `shared/serve.ts`                        |
+| Timing attack     | `timingSafeEqual`, never `===`                                            |
 
 Deeper OAuth threats (mix-up, confused deputy, step-up, resource indicators)
 land in [module 09](../09-oauth-authentication). The whole catalogue, mapped to

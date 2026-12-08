@@ -40,45 +40,64 @@ export type StoreOptions = {
   now?: () => number;
 };
 
-export function createInMemoryStore<T>({ ttlMs, now = Date.now }: StoreOptions): Store<T> {
+export function createInMemoryStore<T>({
+  ttlMs,
+  now = Date.now,
+}: StoreOptions): Store<T> {
   const entries = new Map<string, { value: T; expiresAt: number }>();
 
-  // ponytail: O(n) sweep on every write. Fine for a workshop and for a few
-  // thousand keys; past that, let Redis do TTLs and delete this.
+  // shortcut: an O(n) sweep on every write suits a few thousand keys; past
+  // that, let Redis handle TTLs.
   const sweep = (): void => {
     const cutoff = now();
-    for (const [key, entry] of entries) if (entry.expiresAt <= cutoff) entries.delete(key);
+
+    for (const [key, entry] of entries) {
+      if (entry.expiresAt <= cutoff) {
+        entries.delete(key);
+      }
+    }
   };
 
   return {
-    async get(key) {
+    get(key) {
       const entry = entries.get(key);
-      if (!entry) return;
+
+      if (!entry) {
+        return Promise.resolve(undefined);
+      }
+
       // Expire on read as well as on sweep, so a value is never served past
       // its TTL just because nothing has written since.
       if (entry.expiresAt <= now()) {
         entries.delete(key);
-        return;
+
+        return Promise.resolve(undefined);
       }
+
       // A copy, because Redis gives you one. Handing back the live object
       // would make `set` optional here and mandatory in production, which is
       // the kind of difference a workshop should not teach. Costs a clone per
       // read; a real backend pays serialisation for the same reason.
-      return structuredClone(entry.value);
+      return Promise.resolve(structuredClone(entry.value));
     },
 
-    async set(key, value) {
+    set(key, value) {
       sweep();
       entries.set(key, { value, expiresAt: now() + ttlMs });
+
+      return Promise.resolve();
     },
 
-    async delete(key) {
+    delete(key) {
       entries.delete(key);
+
+      return Promise.resolve();
     },
 
-    async size() {
+    size() {
       sweep();
-      return entries.size;
+
+      return Promise.resolve(entries.size);
     },
   };
 }

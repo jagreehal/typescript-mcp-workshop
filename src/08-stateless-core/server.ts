@@ -25,7 +25,7 @@ import { BALANCER_PORT, CART_TTL_MS, INSTANCE_PORTS } from './constants';
  * alternating backends.
  */
 
-export function buildServer(instanceId: string) {
+export function buildServer(instanceId: string): McpServer {
   const server = new McpServer(
     { name: 'stateless-demo', version: '2.0.0' },
     {
@@ -47,7 +47,7 @@ export function buildServer(instanceId: string) {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => ({
+    () => ({
       content: [{ type: 'text', text: `served by instance ${instanceId}` }],
     }),
   );
@@ -74,9 +74,13 @@ export function buildServer(instanceId: string) {
       // model that calls addItem immediately gets "unknown cart" for
       // something you just told it exists.
       await carts.set(cartId, []);
+
       return {
         content: [
-          { type: 'text', text: `cart handle: ${cartId} (pass this back to addItem/viewCart)` },
+          {
+            type: 'text',
+            text: `cart handle: ${cartId} (pass this back to addItem/viewCart)`,
+          },
         ],
       };
     },
@@ -94,9 +98,17 @@ export function buildServer(instanceId: string) {
     },
     async ({ cartId, item }) => {
       const cart = await carts.get(cartId);
+
       // An expired or forged handle is an `isError`, so the model can start a
       // new cart and carry on. A throw would take the conversation with it.
-      if (!cart) return { isError: true, content: [{ type: 'text', text: `Unknown or expired cart: ${cartId}` }] };
+      if (!cart) {
+        return {
+          isError: true,
+          content: [
+            { type: 'text', text: `Unknown or expired cart: ${cartId}` },
+          ],
+        };
+      }
 
       // Read, modify, write. Pushing onto the array you got back updates
       // nothing until you put it back — which is exactly how this behaves
@@ -104,7 +116,14 @@ export function buildServer(instanceId: string) {
       cart.push(item);
       await carts.set(cartId, cart);
 
-      return { content: [{ type: 'text', text: `${cartId} now has ${cart.length} item(s) [instance ${instanceId}]` }] };
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `${cartId} now has ${cart.length} item(s) [instance ${instanceId}]`,
+          },
+        ],
+      };
     },
   );
 
@@ -118,9 +137,23 @@ export function buildServer(instanceId: string) {
     },
     async ({ cartId }) => {
       const cart = await carts.get(cartId);
-      if (!cart) return { isError: true, content: [{ type: 'text', text: `Unknown or expired cart: ${cartId}` }] };
+
+      if (!cart) {
+        return {
+          isError: true,
+          content: [
+            { type: 'text', text: `Unknown or expired cart: ${cartId}` },
+          ],
+        };
+      }
+
       return {
-        content: [{ type: 'text', text: `${cartId}: ${cart.join(', ') || '(empty)'} [instance ${instanceId}]` }],
+        content: [
+          {
+            type: 'text',
+            text: `${cartId}: ${cart.join(', ') || '(empty)'} [instance ${instanceId}]`,
+          },
+        ],
       };
     },
   );
@@ -139,7 +172,7 @@ export function buildServer(instanceId: string) {
  * is async and TTL'd so that becoming Redis later is a change to this line
  * alone. Module 14 mints job handles against the same thing.
  */
-export const carts = createInMemoryStore<string[]>({ ttlMs: CART_TTL_MS });
+export const carts = createInMemoryStore<Array<string>>({ ttlMs: CART_TTL_MS });
 
 if (isEntrypoint(import.meta.url)) {
   for (const port of INSTANCE_PORTS) {
@@ -150,8 +183,11 @@ if (isEntrypoint(import.meta.url)) {
   // A load balancer with no idea what MCP is: no session affinity, no body
   // parsing, alternate every request. That is all the routing 2026-07-28 needs.
   let next = 0;
+
   const balancer = createServer((incoming, outgoing) => {
-    const target = INSTANCE_PORTS[next % INSTANCE_PORTS.length]!;
+    const target =
+      INSTANCE_PORTS[next % INSTANCE_PORTS.length] ?? INSTANCE_PORTS[0];
+
     next += 1;
 
     const proxied = httpRequest(
@@ -170,7 +206,11 @@ if (isEntrypoint(import.meta.url)) {
 
     proxied.on('error', (error) => {
       console.error('[lb]', error.message);
-      if (!outgoing.headersSent) outgoing.writeHead(502);
+
+      if (!outgoing.headersSent) {
+        outgoing.writeHead(502);
+      }
+
       outgoing.end('Bad Gateway');
     });
 
@@ -178,13 +218,19 @@ if (isEntrypoint(import.meta.url)) {
   });
 
   balancer.on('error', (error) => {
-    throw new Error(`[lb] could not listen on ${BALANCER_PORT}: ${error.message}`);
+    throw new Error(
+      `[lb] could not listen on ${BALANCER_PORT}: ${error.message}`,
+    );
   });
 
   balancer.listen(BALANCER_PORT, '127.0.0.1', () => {
     console.log(`\n⚖️  Stateless core demo`);
-    console.log(`   balancer  http://localhost:${BALANCER_PORT}/mcp  (round-robin, no affinity)`);
-    console.log(`   backends  ${INSTANCE_PORTS.map((port) => `localhost:${port}`).join(', ')}`);
+    console.log(
+      `   balancer  http://localhost:${BALANCER_PORT}/mcp  (round-robin, no affinity)`,
+    );
+    console.log(
+      `   backends  ${INSTANCE_PORTS.map((port) => `localhost:${port}`).join(', ')}`,
+    );
     console.log(`   protocol  2026-07-28 — no initialize, no Mcp-Session-Id\n`);
   });
 }

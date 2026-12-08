@@ -1,3 +1,7 @@
+---
+title: '01. Tools'
+---
+
 # 01. Tools
 
 Register tools with `registerTool`, return structured results, and learn the

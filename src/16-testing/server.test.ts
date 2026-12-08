@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { Client } from '@modelcontextprotocol/client';
-import { InMemoryTransport, createMcpHandler } from '@modelcontextprotocol/server';
+import {
+  InMemoryTransport,
+  createMcpHandler,
+} from '@modelcontextprotocol/server';
+import { z } from 'zod';
 import { buildServer, seedOrders } from './server';
 
 /**
@@ -16,28 +20,35 @@ import { buildServer, seedOrders } from './server';
  */
 
 /** `content` is a union of block types, so narrow before reading `text`. */
-function firstText(content: { type: string }[] | undefined): string {
+function firstText(content: Array<{ type: string }> | undefined): string {
   const block = content?.find((item) => item.type === 'text');
+
   return block && 'text' in block ? String(block.text) : '';
 }
 
-describe('refund_order, through a real client', () => {
+void describe('refund_order, through a real client', () => {
   let client: Client;
   let orders: ReturnType<typeof seedOrders>;
 
   before(async () => {
     orders = seedOrders();
     const server = buildServer(orders);
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+
     client = new Client({ name: 'test', version: '1.0.0' });
-    await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
+    await Promise.all([
+      client.connect(clientTransport),
+      server.connect(serverTransport),
+    ]);
   });
 
   after(async () => {
     await client.close();
   });
 
-  test('a successful refund returns text and typed output', async () => {
+  void test('a successful refund returns text and typed output', async () => {
     const result = await client.callTool({
       name: 'refund_order',
       arguments: { orderId: 'ord_1', reason: 'damaged' },
@@ -48,10 +59,13 @@ describe('refund_order, through a real client', () => {
     // Assert both, because a tool that drops either half is broken for one of
     // its two audiences.
     assert.match(firstText(result.content), /Refunded ord_1/);
-    assert.deepEqual(result.structuredContent, { orderId: 'ord_1', refundedPence: 4500 });
+    assert.deepEqual(result.structuredContent, {
+      orderId: 'ord_1',
+      refundedPence: 4500,
+    });
   });
 
-  test('a business failure is a RESULT, not a rejection', async () => {
+  void test('a business failure is a RESULT, not a rejection', async () => {
     // The single most common MCP bug: throwing where you should return. A
     // thrown error never reaches the conversation, so the model cannot
     // recover from it. This assertion is what stops that regressing.
@@ -64,7 +78,7 @@ describe('refund_order, through a real client', () => {
     assert.match(firstText(result.content), /already refunded/);
   });
 
-  test('a schema violation comes back as isError, not a rejection', async () => {
+  void test('a schema violation comes back as isError, not a rejection', async () => {
     // Worth pinning, because it is the opposite of what most people assume.
     // The SDK validates `inputSchema` before your handler runs and turns a
     // failure into an `isError` RESULT rather than a `-32602`. The model
@@ -81,12 +95,20 @@ describe('refund_order, through a real client', () => {
     assert.match(firstText(result.content), /orderId/);
   });
 
-  test('an unknown tool is -32601, not an isError result', async () => {
-    await assert.rejects(client.callTool({ name: 'refund_everything', arguments: {} }), /-32601|not found/i);
+  void test('an unknown tool is -32602, not an isError result', async () => {
+    await assert.rejects(
+      client.callTool({ name: 'refund_everything', arguments: {} }),
+      { code: -32602 },
+    );
   });
 });
 
-describe('the request envelope, over raw HTTP', () => {
+/** The JSON-RPC error a refused request answers with. */
+const ErrorBody = z.object({
+  error: z.object({ code: z.number(), message: z.string() }).optional(),
+});
+
+void describe('the request envelope, over raw HTTP', () => {
   // The client always builds a correct `_meta` envelope, so testing that the
   // server rejects a bad one means bypassing the client. `handler.fetch`
   // takes a standard Request, so this needs no port and no listener.
@@ -96,7 +118,7 @@ describe('the request envelope, over raw HTTP', () => {
     await handler.close();
   });
 
-  test('a 2026-07-28 request with no _meta envelope is refused', async () => {
+  void test('a 2026-07-28 request with no _meta envelope is refused', async () => {
     const response = await handler.fetch(
       new Request('http://localhost/mcp', {
         method: 'POST',
@@ -111,16 +133,23 @@ describe('the request envelope, over raw HTTP', () => {
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name: 'refund_order', arguments: { orderId: 'ord_1', reason: 'test' } },
+          params: {
+            name: 'refund_order',
+            arguments: { orderId: 'ord_1', reason: 'test' },
+          },
           // No `_meta`. On this revision that is not optional.
         }),
       }),
     );
 
-    const body = (await response.json()) as { error?: { code: number; message: string } };
+    const body = ErrorBody.parse(await response.json());
+
     assert.ok(body.error, `expected an error, got ${JSON.stringify(body)}`);
     assert.equal(body.error.code, -32602);
     // The error names the field you left out rather than saying "invalid".
-    assert.match(body.error.message, /meta|protocolVersion|clientInfo|capabilit/i);
+    assert.match(
+      body.error.message,
+      /meta|protocolVersion|clientInfo|capabilit/i,
+    );
   });
 });

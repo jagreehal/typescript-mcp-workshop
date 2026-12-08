@@ -29,7 +29,9 @@ const client = new Client(
 await client.connect(transport);
 
 const era = client.getProtocolEra();
+
 console.log(`\n🎭 Playwright MCP connected — protocol era: ${era}`);
+
 console.log(
   era === 'legacy'
     ? '   As expected: a v1-SDK server, so `auto` fell back to the 2025 handshake.\n'
@@ -37,6 +39,7 @@ console.log(
 );
 
 const tools = await mcpTools(client);
+
 console.log(`🧰 ${Object.keys(tools).length} browser tools available\n`);
 
 const { text } = await generateText({

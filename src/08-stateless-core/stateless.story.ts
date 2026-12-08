@@ -11,20 +11,24 @@
  *
  *   pnpm test:story
  */
-import { createServer, request as httpRequest, type Server } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
+import type { Server } from 'node:http';
 import { story } from 'executable-stories-vitest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { buildServer } from './server';
-import type { Client } from '@modelcontextprotocol/client';
+import type { Client, ContentBlock } from '@modelcontextprotocol/client';
 
 /** A balancer that knows nothing about MCP: no affinity, alternate every request. */
-function roundRobin(targets: number[]): Server {
+function roundRobin(targets: readonly [number, ...Array<number>]): Server {
   let next = 0;
+
   return createServer((incoming, outgoing) => {
-    const target = targets[next % targets.length]!;
+    const target = targets[next % targets.length] ?? targets[0];
     next += 1;
+
     const proxied = httpRequest(
       {
         host: '127.0.0.1',
@@ -38,41 +42,58 @@ function roundRobin(targets: number[]): Server {
         response.pipe(outgoing);
       },
     );
+
     proxied.on('error', () => {
-      if (!outgoing.headersSent) outgoing.writeHead(502);
+      if (!outgoing.headersSent) {
+        outgoing.writeHead(502);
+      }
+
       outgoing.end('Bad Gateway');
     });
+
     incoming.pipe(proxied);
   });
 }
 
 // Ports of their own: the demo's 8090-8092 stay free so `pnpm example:08` can
 // run in another terminal while the stories do.
-const PORTS = [8191, 8192];
+const PORTS = [8191, 8192] as const;
 const BALANCER_PORT = 8190;
 const MCP_URL = `http://127.0.0.1:${BALANCER_PORT}/mcp`;
 
 describe('08 — the stateless core', () => {
-  const instances: McpHttpServer[] = [];
+  const instances: Array<McpHttpServer> = [];
   let balancer: Server;
   let client: Client;
 
   beforeAll(async () => {
     for (const [index, port] of PORTS.entries()) {
-      instances.push(await serveHttp(() => buildServer(`instance-${index + 1}`), port));
+      instances.push(
+        await serveHttp(() => buildServer(`instance-${index + 1}`), port),
+      );
     }
+
     balancer = roundRobin(PORTS);
-    await new Promise<void>((resolve) => balancer.listen(BALANCER_PORT, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => {
+      balancer.listen(BALANCER_PORT, '127.0.0.1', resolve);
+    });
     client = await connect(MCP_URL);
   });
 
   afterAll(async () => {
-    await client?.close();
-    await new Promise<void>((resolve) => balancer.close(() => resolve()));
-    for (const instance of instances) await instance.close();
+    await client.close();
+    await new Promise<void>((resolve) => {
+      balancer.close(() => resolve());
+    });
+
+    for (const instance of instances) {
+      await instance.close();
+    }
   });
 
-  it('serves one conversation from whichever instance is free', async ({ task }) => {
+  it('serves one conversation from whichever instance is free', async ({
+    task,
+  }) => {
     story.init(task);
 
     story.section({
@@ -114,13 +135,18 @@ describe('08 — the stateless core', () => {
       ].join('\n'),
     });
 
-    story.given('two instances of the real server behind a round-robin balancer');
+    story.given(
+      'two instances of the real server behind a round-robin balancer',
+    );
     expect(instances).toHaveLength(2);
 
     story.when('one client calls whereAmI four times over one connection');
-    const served: string[] = [];
+    const served: Array<string> = [];
+
     for (let call = 0; call < 4; call++) {
-      served.push(textOf(await client.callTool({ name: 'whereAmI', arguments: {} })));
+      served.push(
+        textOf(await client.callTool({ name: 'whereAmI', arguments: {} })),
+      );
     }
 
     story.table({
@@ -132,7 +158,9 @@ describe('08 — the stateless core', () => {
     story.then('both instances answered, so nothing was pinned to one backend');
     expect(new Set(served).size).toBe(2);
 
-    story.and('no session id was ever exchanged, because the revision has none');
+    story.and(
+      'no session id was ever exchanged, because the revision has none',
+    );
     expect(JSON.stringify(served)).not.toContain('sess_');
   });
 
@@ -155,16 +183,31 @@ describe('08 — the stateless core', () => {
     });
 
     story.given('a cart created by whichever instance took the first request');
-    const startReply = textOf(await client.callTool({ name: 'startCart', arguments: {} }));
+
+    const startReply = textOf(
+      await client.callTool({ name: 'startCart', arguments: {} }),
+    );
+
     const cartId = startReply.match(/cart_[a-f0-9]+/)?.[0] ?? '';
+
     expect(cartId).toMatch(/^cart_/);
 
-    story.when('two items are added, which round-robin sends to different backends');
-    const first = textOf(
-      await client.callTool({ name: 'addItem', arguments: { cartId, item: 'espresso' } }),
+    story.when(
+      'two items are added, which round-robin sends to different backends',
     );
+
+    const first = textOf(
+      await client.callTool({
+        name: 'addItem',
+        arguments: { cartId, item: 'espresso' },
+      }),
+    );
+
     const second = textOf(
-      await client.callTool({ name: 'addItem', arguments: { cartId, item: 'cortado' } }),
+      await client.callTool({
+        name: 'addItem',
+        arguments: { cartId, item: 'cortado' },
+      }),
     );
 
     story.table({
@@ -181,16 +224,21 @@ describe('08 — the stateless core', () => {
     expect(second).toContain('2 item(s)');
 
     story.and('the two writes were served by different instances');
-    const instanceOf = (reply: string) => reply.match(/\[instance ([^\]]+)\]/)?.[1];
+
     expect(instanceOf(first)).toBeDefined();
     expect(instanceOf(first)).not.toBe(instanceOf(second));
 
     story.kv({ label: 'Sessions held by the protocol', value: 'none' });
     story.kv({ label: 'Sticky routing required', value: 'none' });
-    story.kv({ label: 'Where state lives', value: 'a store you chose, keyed by an explicit handle' });
+    story.kv({
+      label: 'Where state lives',
+      value: 'a store you chose, keyed by an explicit handle',
+    });
   });
 
-  it('rejects a handle it never minted, without ending the conversation', async ({ task }) => {
+  it('rejects a handle it never minted, without ending the conversation', async ({
+    task,
+  }) => {
     story.init(task);
 
     story.section({
@@ -204,27 +252,31 @@ describe('08 — the stateless core', () => {
 
     story.given('a handle no instance ever issued');
     story.when('the model passes it to addItem');
+
     const result = await client.callTool({
       name: 'addItem',
       arguments: { cartId: 'cart_forged1', item: 'espresso' },
     });
 
-    story.then('it comes back as an error result the model can read and recover from');
+    story.then(
+      'it comes back as an error result the model can read and recover from',
+    );
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('Unknown or expired cart');
 
     story.and('the connection still works afterwards');
-    expect(textOf(await client.callTool({ name: 'whereAmI', arguments: {} }))).toContain(
-      'served by instance',
-    );
+    expect(
+      textOf(await client.callTool({ name: 'whereAmI', arguments: {} })),
+    ).toContain('served by instance');
   });
 });
 
-function textOf(result: { content?: unknown }): string {
-  const blocks = result.content;
-  if (!Array.isArray(blocks)) return '';
-  const first = blocks[0];
-  return first && typeof first === 'object' && 'text' in first && typeof first.text === 'string'
-    ? first.text
-    : '';
+function textOf(result: { content: Array<ContentBlock> }): string {
+  const first = result.content[0];
+
+  return first?.type === 'text' ? first.text : '';
+}
+
+function instanceOf(reply: string): string | undefined {
+  return reply.match(/\[instance ([^\]]+)\]/)?.[1];
 }

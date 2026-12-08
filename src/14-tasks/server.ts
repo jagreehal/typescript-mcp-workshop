@@ -77,9 +77,13 @@ const jobs = createInMemoryStore<Job>({ ttlMs: JOB_TTL_MS });
 function runInBackground(jobId: string, amount: number): void {
   const advance = async (mutate: (job: Job) => void): Promise<void> => {
     const job = await jobs.get(jobId);
+
     // Gone means expired, or cancelled and swept. Either way there is nothing
     // left to advance, and a background worker must not resurrect it.
-    if (!job || job.status !== 'working') return;
+    if (!job || job.status !== 'working') {
+      return;
+    }
+
     mutate(job);
     await jobs.set(jobId, job);
   };
@@ -98,8 +102,10 @@ function runInBackground(jobId: string, amount: number): void {
         job.status = 'failed';
         job.statusMessage = 'declined';
         job.error = `refund of £${amount} exceeds the daily float`;
+
         return;
       }
+
       job.status = 'completed';
       job.statusMessage = 'settled';
       job.result = `refunded £${amount}`;
@@ -107,7 +113,7 @@ function runInBackground(jobId: string, amount: number): void {
   }, 1400);
 }
 
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'tasks-demo', version: '2.0.0' },
     {
@@ -149,6 +155,7 @@ export function buildServer() {
         createdAt: Date.now(),
         expiresAt: Date.now() + JOB_TTL_MS,
       };
+
       // Durable BEFORE the response goes out. Reverse the order and a client
       // that polls immediately gets "unknown job" for something you told it
       // exists. The store expires it on the same TTL, so nothing here sweeps.
@@ -160,6 +167,7 @@ export function buildServer() {
         status: job.status,
         pollAfterMs: POLL_INTERVAL_MS,
       };
+
       return {
         structuredContent: structured,
         content: [
@@ -177,7 +185,9 @@ export function buildServer() {
     {
       title: 'Refund status',
       description: 'Poll a refund job by its handle',
-      inputSchema: z.object({ jobId: z.string().describe('Handle from startRefund') }),
+      inputSchema: z.object({
+        jobId: z.string().describe('Handle from startRefund'),
+      }),
       outputSchema: z.object({
         status: z.string(),
         statusMessage: z.string(),
@@ -188,6 +198,7 @@ export function buildServer() {
     },
     async ({ jobId }) => {
       const job = await jobs.get(jobId);
+
       if (!job) {
         return {
           isError: true,
@@ -201,10 +212,14 @@ export function buildServer() {
         ...(job.result !== undefined && { result: job.result }),
         ...(job.error !== undefined && { error: job.error }),
       };
+
       return {
         structuredContent: structured,
         content: [
-          { type: 'text', text: `${job.status}: ${job.result ?? job.error ?? job.statusMessage}` },
+          {
+            type: 'text',
+            text: `${job.status}: ${job.result ?? job.error ?? job.statusMessage}`,
+          },
         ],
       };
     },
@@ -214,26 +229,39 @@ export function buildServer() {
     'cancel_refund',
     {
       title: 'Cancel a refund',
-      description: 'Ask for a refund job to stop. Cooperative — it may finish anyway.',
+      description:
+        'Ask for a refund job to stop. Cooperative — it may finish anyway.',
       inputSchema: z.object({ jobId: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
     async ({ jobId }) => {
       const job = await jobs.get(jobId);
+
       if (!job) {
-        return { isError: true, content: [{ type: 'text', text: `Unknown job: ${jobId}` }] };
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Unknown job: ${jobId}` }],
+        };
       }
+
       // Cancellation is a request, not a guarantee: a terminal job stays put.
       if (job.status !== 'working') {
         return {
-          content: [{ type: 'text', text: `${jobId} already ${job.status} — nothing to cancel` }],
+          content: [
+            {
+              type: 'text',
+              text: `${jobId} already ${job.status} — nothing to cancel`,
+            },
+          ],
         };
       }
+
       job.status = 'cancelled';
       job.statusMessage = 'cancelled by the caller';
       // The write is what stops the background worker, which checks the
       // stored status rather than the object it started with.
       await jobs.set(jobId, job);
+
       return { content: [{ type: 'text', text: `${jobId} cancelled` }] };
     },
   );

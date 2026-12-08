@@ -15,11 +15,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { buildServer, seedOrders } from './server';
 
 async function linkedPair() {
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
+
   const server = buildServer();
+
   await server.connect(serverTransport);
+
   const client = new Client({ name: 'testing-story', version: '2.0.0' });
   await client.connect(clientTransport);
+
   return { client, close: () => client.close() };
 }
 
@@ -44,6 +49,7 @@ describe('16 — testing', () => {
 
     story.given('a client and a server joined by a linked pair');
     const { client, close } = await linkedPair();
+
     try {
       story.when('the client lists tools');
       const tools = await client.listTools();
@@ -70,7 +76,7 @@ describe('16 — testing', () => {
       markdown: [
         'A bad argument is a call made in good faith, so it comes back as an',
         '`isError` result the model can correct. A tool that does not exist is a',
-        '`-32601`: nothing about the request made sense.',
+        '`-32602` Invalid Params: nothing about the request made sense.',
         '',
         'Getting these the wrong way round is the most common bug in a first MCP',
         'server, and it is invisible until a model hits it.',
@@ -78,19 +84,32 @@ describe('16 — testing', () => {
     });
 
     const { client, close } = await linkedPair();
+
     try {
       story.given('a server with a typed tool');
 
       story.when('a caller sends the wrong type');
       const tools = await client.listTools();
-      const first = tools.tools[0]!;
-      const bad = await client.callTool({ name: first.name, arguments: { nonsense: true } });
+      const [first] = tools.tools;
+
+      if (first === undefined) {
+        throw new Error('the server lists no tools');
+      }
+
+      const bad = await client.callTool({
+        name: first.name,
+        arguments: { nonsense: true },
+      });
 
       story.then('validation answers with a result, not an exception');
       expect(bad.isError).toBe(true);
 
       story.and('a tool that does not exist is a protocol error instead');
-      await expect(client.callTool({ name: 'no_such_tool', arguments: {} })).rejects.toThrow();
+      await expect(
+        client.callTool({ name: 'no_such_tool', arguments: {} }),
+      ).rejects.toMatchObject({
+        code: -32602,
+      });
     } finally {
       await close();
     }

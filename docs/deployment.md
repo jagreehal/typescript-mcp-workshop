@@ -1,3 +1,7 @@
+---
+title: "Deploying a stateless MCP server"
+---
+
 # Deploying a stateless MCP server
 
 [Module 08](../src/08-stateless-core) proves the protocol no longer needs

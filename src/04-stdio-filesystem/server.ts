@@ -22,13 +22,15 @@ const ROOT = resolve(process.env.MCP_FS_ROOT ?? process.cwd());
 function resolveWithinRoot(candidate: string): string {
   const target = resolve(ROOT, candidate);
   const offset = relative(ROOT, target);
+
   if (offset.startsWith('..') || isAbsolute(offset)) {
     throw new Error(`Path escapes the server root: ${candidate}`);
   }
+
   return target;
 }
 
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'filesystem', version: '2.0.0' },
     { capabilities: { tools: {} } },
@@ -38,22 +40,37 @@ export function buildServer() {
     'listDirectory',
     {
       title: 'List directory',
-      description: 'List the contents of a directory, relative to the server root',
-      inputSchema: z.object({ path: z.string().default('.').describe('Directory path') }),
+      description:
+        'List the contents of a directory, relative to the server root',
+      inputSchema: z.object({
+        path: z.string().default('.').describe('Directory path'),
+      }),
       annotations: { readOnlyHint: true },
     },
     async ({ path }) => {
       try {
         const directory = resolveWithinRoot(path);
         const entries = await readdir(directory, { withFileTypes: true });
+
         const listing = entries.map((entry) => ({
           name: entry.name,
           type: entry.isDirectory() ? 'directory' : 'file',
           path: relative(ROOT, join(directory, entry.name)),
         }));
-        return { content: [{ type: 'text', text: JSON.stringify(listing, null, 2) }] };
+
+        return {
+          content: [{ type: 'text', text: JSON.stringify(listing, null, 2) }],
+        };
       } catch (error) {
-        return { isError: true, content: [{ type: 'text', text: message(error) }] };
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: error instanceof Error ? error.message : String(error),
+            },
+          ],
+        };
       }
     },
   );
@@ -70,15 +87,32 @@ export function buildServer() {
       try {
         const file = resolveWithinRoot(path);
         const info = await stat(file);
+
         if (info.size > 256 * 1024) {
           return {
             isError: true,
-            content: [{ type: 'text', text: `File too large (${info.size} bytes); limit is 256KB.` }],
+            content: [
+              {
+                type: 'text',
+                text: `File too large (${info.size} bytes); limit is 256KB.`,
+              },
+            ],
           };
         }
-        return { content: [{ type: 'text', text: await readFile(file, 'utf8') }] };
+
+        return {
+          content: [{ type: 'text', text: await readFile(file, 'utf8') }],
+        };
       } catch (error) {
-        return { isError: true, content: [{ type: 'text', text: message(error) }] };
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: error instanceof Error ? error.message : String(error),
+            },
+          ],
+        };
       }
     },
   );
@@ -86,15 +120,13 @@ export function buildServer() {
   return server;
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 // `serveStdio` is the stdio equivalent of `createMcpHandler`: same factory,
 // both eras. A connection that opens with the 2025 `initialize` handshake stays
 // pinned to that era for its lifetime.
 if (isEntrypoint(import.meta.url)) {
-  serveStdio(buildServer, { onerror: (error) => console.error('[mcp]', error.message) });
+  serveStdio(buildServer, {
+    onerror: (error) => console.error('[mcp]', error.message),
+  });
 }
 
 console.error(`📁 filesystem MCP server on stdio — root: ${ROOT}`);

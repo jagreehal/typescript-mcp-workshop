@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { renderContent } from '../shared/ai-tools';
+import { z } from 'zod';
 import { connectWhenReady } from '../shared/connect';
 import { BASE_URL, MCP_URL, RESOURCE } from './constants';
 
@@ -22,34 +23,102 @@ import { BASE_URL, MCP_URL, RESOURCE } from './constants';
 
 const REDIRECT_URI = 'http://127.0.0.1:33418/callback';
 
+/** The documents this client reads, parsed as they arrive. */
+const ResourceMetadata = z.object({
+  resource: z.string(),
+  authorization_servers: z.tuple([z.string()], z.string()),
+  scopes_supported: z.array(z.string()).optional(),
+});
+
+const AuthorizationServerMetadata = z.object({
+  issuer: z.string(),
+  authorization_endpoint: z.string(),
+  token_endpoint: z.string(),
+  registration_endpoint: z.string(),
+  authorization_response_iss_parameter_supported: z.boolean().default(false),
+  client_id_metadata_document_supported: z.boolean().default(false),
+});
+
+type AuthorizationServerMetadata = z.infer<typeof AuthorizationServerMetadata>;
+
+const Registration = z.object({ client_id: z.string() });
+
+const ConsentPage = z.object({
+  consent_id: z.string(),
+  client_name: z.string(),
+  requested_scope: z.string(),
+});
+
+const ConsentOutcome = z.object({ redirect_to: z.string() });
+
+const TokenResponse = z.object({ access_token: z.string(), scope: z.string() });
+
+const ToolCallResponse = z.object({
+  result: z
+    .object({
+      content: z.array(
+        z.looseObject({
+          type: z.string(),
+          text: z.string().optional(),
+          uri: z.string().optional(),
+          mimeType: z.string().optional(),
+        }),
+      ),
+    })
+    .optional(),
+});
+
+/** The parameters of a `WWW-Authenticate: Bearer …` challenge that matter here. */
+const Challenge = z.object({
+  error: z.string().optional(),
+  scope: z.string().optional(),
+  resource_metadata: z.string().optional(),
+});
+
+type Challenge = z.infer<typeof Challenge>;
+
+type ToolArguments = Record<string, string>;
+
+type JsonBody = Record<string, string | boolean | Array<string>>;
+
 /** What we currently hold. Both change when we step up. */
 let accessToken: string | undefined;
-let grantedScopes: string[] = [];
+let grantedScopes: Array<string> = [];
 
 // ---------------------------------------------------------------------------
 // 1. The unauthenticated call, and the challenge that starts everything
 // ---------------------------------------------------------------------------
 
 console.log('\n1️⃣  Call the server with no token');
+
 await waitForServer();
+
 const unauthorised = await callTool('search_docs', { query: '' });
 const challenge = parseChallenge(unauthorised.headers.get('www-authenticate'));
-console.log(`   ${unauthorised.status} ${unauthorised.headers.get('www-authenticate') ?? ''}`);
+
+console.log(
+  `   ${unauthorised.status} ${unauthorised.headers.get('www-authenticate') ?? ''}`,
+);
 
 // The challenge is the discovery mechanism, not a fallback. Only if it carries
 // no `resource_metadata` do you construct the well-known URIs yourself.
 const resourceMetadataUrl =
-  challenge.resource_metadata ?? `${BASE_URL}/.well-known/oauth-protected-resource`;
+  challenge.resource_metadata ??
+  `${BASE_URL}/.well-known/oauth-protected-resource`;
 
 // ---------------------------------------------------------------------------
 // 2. Protected-resource metadata (RFC 9728): what is the resource, who guards it
 // ---------------------------------------------------------------------------
 
 console.log('\n2️⃣  Discover the resource and its authorization server');
-const resourceMetadata = await getJson(resourceMetadataUrl);
-const issuer = (resourceMetadata.authorization_servers as string[])[0]!;
+
+const resourceMetadata = await getJson(resourceMetadataUrl, ResourceMetadata);
+const issuer = resourceMetadata.authorization_servers[0];
+
 console.log(`   from:     ${resourceMetadataUrl}`);
+
 console.log(`   resource: ${resourceMetadata.resource}`);
+
 console.log(`   AS:       ${issuer}`);
 
 /**
@@ -62,41 +131,67 @@ console.log(`   AS:       ${issuer}`);
  * when the server told it what this operation needs. That is how consent
  * screens end up demanding write access to read a file.
  */
-const initialScopes = challenge.scope
-  ? challenge.scope.split(' ')
-  : ((resourceMetadata.scopes_supported as string[] | undefined) ?? []);
-console.log(`   scope to request: ${initialScopes.join(' ') || '(none)'} — from the challenge`);
+const initialScopes =
+  challenge.scope !== undefined && challenge.scope !== ''
+    ? challenge.scope.split(' ')
+    : (resourceMetadata.scopes_supported ?? []);
+
+console.log(
+  `   scope to request: ${initialScopes.join(' ') || '(none)'} — from the challenge`,
+);
 
 // ---------------------------------------------------------------------------
 // 3. Authorization-server metadata: both endpoints, in order, then validate
 // ---------------------------------------------------------------------------
 
-console.log('\n3️⃣  Discover the AS metadata (MUST try both, in priority order)');
+console.log(
+  '\n3️⃣  Discover the AS metadata (MUST try both, in priority order)',
+);
+
 const asMetadata = await discoverAuthorizationServer(issuer);
-console.log(`   iss parameter supported: ${asMetadata.authorization_response_iss_parameter_supported}`);
-console.log(`   CIMD supported:          ${asMetadata.client_id_metadata_document_supported}`);
+
+console.log(
+  `   iss parameter supported: ${asMetadata.authorization_response_iss_parameter_supported}`,
+);
+
+console.log(
+  `   CIMD supported:          ${asMetadata.client_id_metadata_document_supported}`,
+);
 
 // ---------------------------------------------------------------------------
 // 4. Register
 // ---------------------------------------------------------------------------
 
-console.log('\n4️⃣  Register (DCR — deprecated, still supported for 12+ months)');
-const registration = await postJson(`${asMetadata.registration_endpoint}`, {
-  client_name: 'Workshop CLI',
-  redirect_uris: [REDIRECT_URI],
-  // SEP-837: this is what makes the loopback redirect acceptable. A CLI that
-  // omits it gets a redirect_uri error from a conforming AS.
-  application_type: 'native',
-});
-const clientId = registration.client_id as string;
+console.log(
+  '\n4️⃣  Register (DCR — deprecated, still supported for 12+ months)',
+);
+
+const registration = await postJson(
+  asMetadata.registration_endpoint,
+  {
+    client_name: 'Workshop CLI',
+    redirect_uris: [REDIRECT_URI],
+    // SEP-837: this is what makes the loopback redirect acceptable. A CLI that
+    // omits it gets a redirect_uri error from a conforming AS.
+    application_type: 'native',
+  },
+  Registration,
+);
+
+const clientId = registration.client_id;
+
 console.log(`   client_id: ${clientId}`);
 
 // ---------------------------------------------------------------------------
 // 5. Authorize for the scopes the challenge named, and nothing more
 // ---------------------------------------------------------------------------
 
-console.log(`\n5️⃣  Authorize for "${initialScopes.join(' ')}" (PKCE S256 + RFC 8707 resource)`);
+console.log(
+  `\n5️⃣  Authorize for "${initialScopes.join(' ')}" (PKCE S256 + RFC 8707 resource)`,
+);
+
 grantedScopes = await authorize(initialScopes);
+
 console.log(`   granted scope: ${grantedScopes.join(' ')}`);
 
 // ---------------------------------------------------------------------------
@@ -104,25 +199,47 @@ console.log(`   granted scope: ${grantedScopes.join(' ')}`);
 // ---------------------------------------------------------------------------
 
 console.log('\n6️⃣  Call a read tool — the token covers it');
+
 console.log(`   ${await callToolAsAgent('search_docs', { query: '' })}`);
 
 console.log('\n7️⃣  Call a write tool with a read-only token');
-console.log(`   ${await callToolAsAgent('update_doc', { name: 'runbook', body: 'Drain first.' })}`);
 
-console.log('\n   That 403 is the point. An `isError` tool result would have said');
-console.log('   "not allowed" and stopped there. A challenge says which scope to ask');
-console.log('   for, so the client can fix it without a human reading a log.\n');
+console.log(
+  `   ${await callToolAsAgent('update_doc', { name: 'runbook', body: 'Drain first.' })}`,
+);
+
+console.log(
+  '\n   That 403 is the point. An `isError` tool result would have said',
+);
+
+console.log(
+  '   "not allowed" and stopped there. A challenge says which scope to ask',
+);
+
+console.log(
+  '   for, so the client can fix it without a human reading a log.\n',
+);
 
 // ---------------------------------------------------------------------------
 // 7. Step-up: union the scopes, re-authorize, retry
 // ---------------------------------------------------------------------------
 
 console.log('8️⃣  Step-up authorization');
-const retried = await withStepUp('update_doc', { name: 'runbook', body: 'Drain the queue first.' });
+
+const retried = await withStepUp('update_doc', {
+  name: 'runbook',
+  body: 'Drain the queue first.',
+});
+
 console.log(`   ${retried}`);
 
-console.log('\n   Scope accumulation is the client\'s job: re-authorizing for only the');
-console.log('   challenged scope would have thrown away `read`. Union, always.\n');
+console.log(
+  "\n   Scope accumulation is the client's job: re-authorizing for only the",
+);
+
+console.log(
+  '   challenged scope would have thrown away `read`. Union, always.\n',
+);
 
 // ---------------------------------------------------------------------------
 // 8. The same token, through the SDK client
@@ -131,11 +248,18 @@ console.log('   challenged scope would have thrown away `read`. Union, always.\n
 // This module drops to raw HTTP only so the 401/403 headers stay visible.
 // Once a token is in hand the ordinary client works unchanged.
 console.log('9️⃣  The same token through the SDK client');
+
 const sdkClient = await connectWhenReady(MCP_URL, {
   headers: { Authorization: `Bearer ${accessToken}` },
 });
-const viaSdk = await sdkClient.callTool({ name: 'search_docs', arguments: { query: '' } });
+
+const viaSdk = await sdkClient.callTool({
+  name: 'search_docs',
+  arguments: { query: '' },
+});
+
 console.log(`   ✅ ${renderContent(viaSdk.content)}\n`);
+
 await sdkClient.close();
 
 // ---------------------------------------------------------------------------
@@ -148,7 +272,9 @@ await sdkClient.close();
  * `issuer` MUST equal the issuer the URL was built from, or a metadata
  * document served from anywhere can claim to speak for anyone.
  */
-async function discoverAuthorizationServer(as: string): Promise<Record<string, unknown>> {
+async function discoverAuthorizationServer(
+  as: string,
+): Promise<AuthorizationServerMetadata> {
   const candidates = [
     `${as}/.well-known/oauth-authorization-server`,
     `${as}/.well-known/openid-configuration`,
@@ -156,15 +282,22 @@ async function discoverAuthorizationServer(as: string): Promise<Record<string, u
 
   for (const url of candidates) {
     const response = await fetch(url);
+
     if (!response.ok) {
       console.log(`   ${response.status} ${url}`);
       continue;
     }
-    const metadata = (await response.json()) as Record<string, unknown>;
+
+    const metadata = AuthorizationServerMetadata.parse(await response.json());
+
     if (metadata.issuer !== as) {
-      throw new Error(`metadata from ${url} claims issuer ${String(metadata.issuer)} — rejected`);
+      throw new Error(
+        `metadata from ${url} claims issuer ${metadata.issuer} — rejected`,
+      );
     }
+
     console.log(`   200 ${url} — issuer matches, using it`);
+
     return metadata;
   }
 
@@ -172,12 +305,16 @@ async function discoverAuthorizationServer(as: string): Promise<Record<string, u
 }
 
 /** The whole authorization-code leg, for a given scope set. Returns what was granted. */
-async function authorize(scopes: string[]): Promise<string[]> {
+async function authorize(scopes: Array<string>): Promise<Array<string>> {
   const verifier = randomBytes(32).toString('base64url');
-  const codeChallenge = createHash('sha256').update(verifier).digest('base64url');
+
+  const codeChallenge = createHash('sha256')
+    .update(verifier)
+    .digest('base64url');
+
   const state = randomBytes(16).toString('base64url');
 
-  const authorizeUrl = new URL(asMetadata.authorization_endpoint as string);
+  const authorizeUrl = new URL(asMetadata.authorization_endpoint);
   authorizeUrl.search = new URLSearchParams({
     client_id: clientId,
     redirect_uri: REDIRECT_URI,
@@ -190,25 +327,41 @@ async function authorize(scopes: string[]): Promise<string[]> {
     scope: scopes.join(' '),
   }).toString();
 
-  const consentPage = await getJson(authorizeUrl.toString());
-  console.log(`   consent screen for "${consentPage.client_name}", asked for "${consentPage.requested_scope}"`);
+  const consentPage = await getJson(authorizeUrl.toString(), ConsentPage);
+  console.log(
+    `   consent screen for "${consentPage.client_name}", asked for "${consentPage.requested_scope}"`,
+  );
 
   // The human ticks exactly what was asked for here. They are free not to —
   // the client's `scope` is a suggestion, the consent screen is the decision.
-  const consented = await postJson(`${issuer}/consent`, {
-    consent_id: consentPage.consent_id,
-    approved: true,
-    granted_scope: scopes.join(' '),
-  });
-  const callback = new URL(consented.redirect_to as string);
+  const consented = await postJson(
+    `${issuer}/consent`,
+    {
+      consent_id: consentPage.consent_id,
+      approved: true,
+      granted_scope: scopes.join(' '),
+    },
+    ConsentOutcome,
+  );
+
+  const callback = new URL(consented.redirect_to);
 
   // RFC 9207 — before the code goes anywhere near a token endpoint.
   const returnedIss = callback.searchParams.get('iss');
-  if (returnedIss !== issuer) throw new Error(`iss mismatch: expected ${issuer}, got ${returnedIss}`);
-  if (callback.searchParams.get('state') !== state) throw new Error('state mismatch');
+
+  if (returnedIss !== issuer) {
+    throw new Error(
+      `iss mismatch: expected ${issuer}, got ${returnedIss ?? '(none)'}`,
+    );
+  }
+
+  if (callback.searchParams.get('state') !== state) {
+    throw new Error('state mismatch');
+  }
+
   console.log('   ✅ iss and state match — safe to redeem');
 
-  const tokenResponse = await fetch(asMetadata.token_endpoint as string, {
+  const tokenResponse = await fetch(asMetadata.token_endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -220,8 +373,11 @@ async function authorize(scopes: string[]): Promise<string[]> {
       resource: RESOURCE,
     }),
   });
-  const token = (await tokenResponse.json()) as { access_token: string; scope: string };
+
+  const token = TokenResponse.parse(await tokenResponse.json());
+
   accessToken = token.access_token;
+
   return token.scope.split(' ').filter(Boolean);
 }
 
@@ -233,12 +389,22 @@ async function authorize(scopes: string[]): Promise<string[]> {
  * it will not grant is a permanent authorization failure, not something to
  * spin on.
  */
-async function withStepUp(name: string, args: Record<string, unknown>, attempts = 2): Promise<string> {
+async function withStepUp(
+  name: string,
+  args: ToolArguments,
+  attempts = 2,
+): Promise<string> {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const response = await callTool(name, args, accessToken);
-    if (response.ok) return `✅ ${renderContent(((await response.json()) as { result?: { content?: unknown } }).result?.content)}`;
+
+    if (response.ok) {
+      const body = ToolCallResponse.parse(await response.json());
+
+      return `✅ ${renderContent(body.result?.content)}`;
+    }
 
     const refusal = parseChallenge(response.headers.get('www-authenticate'));
+
     if (response.status !== 403 || refusal.error !== 'insufficient_scope') {
       return `⛔ ${response.status} — not a scope problem, giving up`;
     }
@@ -247,30 +413,40 @@ async function withStepUp(name: string, args: Record<string, unknown>, attempts 
     // `read`, and the next search would 403 in the other direction.
     const needed = (refusal.scope ?? '').split(' ').filter(Boolean);
     const union = [...new Set([...grantedScopes, ...needed])];
-    console.log(`   challenge wants "${needed.join(' ')}", we hold "${grantedScopes.join(' ')}"`);
-    console.log(`   → re-authorizing for the union: "${union.join(' ')}" (attempt ${attempt})`);
+    console.log(
+      `   challenge wants "${needed.join(' ')}", we hold "${grantedScopes.join(' ')}"`,
+    );
+    console.log(
+      `   → re-authorizing for the union: "${union.join(' ')}" (attempt ${attempt})`,
+    );
     grantedScopes = await authorize(union);
   }
+
   return '⛔ still refused after the step-up budget — treat as permanent';
 }
 
 /** One tool call, as raw HTTP, so the status and headers stay visible. */
 async function callTool(
   name: string,
-  args: Record<string, unknown>,
+  args: ToolArguments,
   token?: string,
 ): Promise<Response> {
+  const headers = new Headers({
+    'content-type': 'application/json',
+    'MCP-Protocol-Version': '2026-07-28',
+    // SEP-2243. The server's auth gate reads these to know which scope this
+    // request needs, without parsing the body.
+    'Mcp-Method': 'tools/call',
+    'Mcp-Name': name,
+  });
+
+  if (token !== undefined) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
   return fetch(MCP_URL, {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'MCP-Protocol-Version': '2026-07-28',
-      // SEP-2243. The server's auth gate reads these to know which scope this
-      // request needs, without parsing the body.
-      'Mcp-Method': 'tools/call',
-      'Mcp-Name': name,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers,
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
@@ -282,7 +458,10 @@ async function callTool(
         // handshake that used to establish it once per session.
         _meta: {
           'io.modelcontextprotocol/protocolVersion': '2026-07-28',
-          'io.modelcontextprotocol/clientInfo': { name: 'workshop-oauth-client', version: '2.0.0' },
+          'io.modelcontextprotocol/clientInfo': {
+            name: 'workshop-oauth-client',
+            version: '2.0.0',
+          },
           'io.modelcontextprotocol/clientCapabilities': {},
         },
       },
@@ -290,46 +469,63 @@ async function callTool(
   });
 }
 
-async function callToolAsAgent(name: string, args: Record<string, unknown>): Promise<string> {
+async function callToolAsAgent(
+  name: string,
+  args: ToolArguments,
+): Promise<string> {
   const response = await callTool(name, args, accessToken);
+
   if (response.ok) {
-    const body = (await response.json()) as { result?: { content?: unknown } };
+    const body = ToolCallResponse.parse(await response.json());
+
     return `✅ ${renderContent(body.result?.content)}`;
   }
+
   return `⛔ ${response.status} ${response.headers.get('www-authenticate') ?? ''}`;
 }
 
 /** `Bearer error="insufficient_scope", scope="write", resource_metadata="…"` → an object. */
-function parseChallenge(header: string | null): Record<string, string> {
-  const parsed: Record<string, string> = {};
-  for (const [, key, value] of (header ?? '').matchAll(/(\w+)="([^"]*)"/g)) {
-    parsed[key!] = value!;
-  }
-  return parsed;
+function parseChallenge(header: string | null): Challenge {
+  const pairs = Array.from(
+    (header ?? '').matchAll(/(\w+)="([^"]*)"/g),
+    ([, key = '', value = '']) => [key, value],
+  );
+
+  return Challenge.parse(Object.fromEntries(pairs));
 }
 
-async function getJson(url: string): Promise<Record<string, unknown>> {
+async function getJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
   const response = await fetch(url);
-  return (await response.json()) as Record<string, unknown>;
+
+  return schema.parse(await response.json());
 }
 
-async function postJson(url: string, body: unknown): Promise<Record<string, unknown>> {
+async function postJson<T>(
+  url: string,
+  body: JsonBody,
+  schema: z.ZodType<T>,
+): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  return (await response.json()) as Record<string, unknown>;
+
+  return schema.parse(await response.json());
 }
 
 async function waitForServer(): Promise<void> {
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
       await fetch(`${BASE_URL}/.well-known/oauth-protected-resource`);
+
       return;
     } catch {
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 250);
+      });
     }
   }
+
   throw new Error('server never came up');
 }

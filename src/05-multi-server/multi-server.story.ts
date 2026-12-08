@@ -7,9 +7,10 @@
  * with it.
  */
 import { story } from 'executable-stories-vitest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { buildServer as buildPayments } from './payment-server';
 import { buildServer as buildUsers } from './user-server';
 import { users as fixture } from './users';
@@ -31,13 +32,13 @@ describe('05 — multiple servers', () => {
     paymentClient = await connect(`http://127.0.0.1:${PAYMENT_PORT}/mcp`);
   });
   afterAll(async () => {
-    await userClient?.close();
-    await paymentClient?.close();
+    await userClient.close();
+    await paymentClient.close();
     await users.close();
     await payments.close();
   });
 
-  it('keeps two servers' + ' catalogs separate', async ({ task }) => {
+  it("keeps two servers' catalogs separate", async ({ task }) => {
     story.init(task);
     story.section({
       title: 'One agent, two servers',
@@ -84,16 +85,28 @@ describe('05 — multiple servers', () => {
     });
 
     story.given('a user who exists on the user server');
-    const known = fixture[0]!;
-    const listed = await userClient.callTool({ name: 'listUsers', arguments: {} });
+    const [known] = fixture;
+
+    assert(known, 'the fixture holds at least one user');
+
+    const listed = await userClient.callTool({
+      name: 'listUsers',
+      arguments: {},
+    });
+
     expect(JSON.stringify(listed.content)).toContain(known.email);
 
     story.when('their id is looked up and handed to the payment server');
+
     const lookup = await userClient.callTool({
       name: 'getUserIdByEmail',
       arguments: { email: known.email },
     });
-    const userId = JSON.stringify(lookup.content).includes(known.id) ? known.id : '';
+
+    const userId = JSON.stringify(lookup.content).includes(known.id)
+      ? known.id
+      : '';
+
     expect(userId).toBe(known.id);
 
     const balance = await paymentClient.callTool({
@@ -110,7 +123,11 @@ describe('05 — multiple servers', () => {
       rows: [
         ['listUsers', 'users', known.email],
         ['getUserIdByEmail', 'users', userId],
-        ['getBalance', 'payments', JSON.stringify(balance.content).slice(0, 50)],
+        [
+          'getBalance',
+          'payments',
+          JSON.stringify(balance.content).slice(0, 50),
+        ],
       ],
     });
   });
@@ -132,7 +149,12 @@ describe('05 — multiple servers', () => {
     await payments.close();
 
     story.then('the user server keeps answering');
-    const stillUp = await userClient.callTool({ name: 'listUsers', arguments: {} });
+
+    const stillUp = await userClient.callTool({
+      name: 'listUsers',
+      arguments: {},
+    });
+
     expect(stillUp.isError ?? false).toBe(false);
   });
 });

@@ -8,7 +8,8 @@
 import { story } from 'executable-stories-vitest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { buildServer } from './server';
 import type { Client } from '@modelcontextprotocol/client';
 
@@ -24,11 +25,13 @@ describe('03 — prompts', () => {
     client = await connect(URL_);
   });
   afterAll(async () => {
-    await client?.close();
+    await client.close();
     await server.close();
   });
 
-  it('renders a template into messages the model can be given', async ({ task }) => {
+  it('renders a template into messages the model can be given', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'User-chosen, not model-called',
@@ -48,6 +51,7 @@ describe('03 — prompts', () => {
     });
 
     story.when('it is rendered for Ada in the morning');
+
     const rendered = await client.getPrompt({
       name: 'greeting',
       arguments: { name: 'Ada', timeOfDay: 'morning' },
@@ -58,7 +62,9 @@ describe('03 — prompts', () => {
     expect(JSON.stringify(rendered.messages)).toContain('Ada');
   });
 
-  it('completes an argument while the user is still typing', async ({ task }) => {
+  it('completes an argument while the user is still typing', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'Why completable is worth the trouble',
@@ -76,6 +82,7 @@ describe('03 — prompts', () => {
 
     story.given('a code_review prompt whose language argument is completable');
     story.when('a host asks what "ty" could become');
+
     const completion = await client.complete({
       ref: { type: 'ref/prompt', name: 'code_review' },
       argument: { name: 'language', value: 'ty' },

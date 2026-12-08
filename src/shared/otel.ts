@@ -16,7 +16,8 @@ import { init } from 'autotel';
 export function initTelemetry(service: string): void {
   init({
     service,
-    endpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? 'http://localhost:4318',
+    endpoint:
+      process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? 'http://localhost:4318',
   });
 }
 

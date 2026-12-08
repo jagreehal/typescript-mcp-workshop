@@ -1,3 +1,7 @@
+---
+title: "Reference"
+---
+
 # Reference
 
 Four pages that cut across the modules. Each module's own README covers its

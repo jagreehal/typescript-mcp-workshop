@@ -1,3 +1,7 @@
+---
+title: '11. Header routing and cacheable lists'
+---
+
 # 11. Header routing and cacheable lists
 
 A gateway that blocks, meters, and routes MCP traffic without parsing a
@@ -49,7 +53,7 @@ arguments to a header. Declare it on the property:
 inputSchema: z.object({
   tenantId: z.string().meta({ 'x-mcp-header': 'Tenant-Id' }),
   month: z.string(),
-})
+});
 ```
 
 Every call arrives as:
@@ -104,10 +108,10 @@ Stable ordering is what makes the second one work.
 
 The revision added three, and this module is where the first one shows up.
 
-| Code | Name | Raised when |
-|---|---|---|
-| `-32020` | `HeaderMismatch` | A declared header disagrees with the body argument it mirrors |
-| `-32021` | `UnsupportedProtocolVersion` | The `_meta` envelope names a revision this server will not serve |
+| Code     | Name                              | Raised when                                                          |
+| -------- | --------------------------------- | -------------------------------------------------------------------- |
+| `-32020` | `HeaderMismatch`                  | A declared header disagrees with the body argument it mirrors        |
+| `-32021` | `UnsupportedProtocolVersion`      | The `_meta` envelope names a revision this server will not serve     |
 | `-32022` | `MissingRequiredClientCapability` | The server needs a capability the request's envelope did not declare |
 
 The last one is what a server returns when a client calls into an extension it

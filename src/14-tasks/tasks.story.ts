@@ -6,9 +6,11 @@
  * the rest of 2026-07-28: nothing held, any instance can answer.
  */
 import { story } from 'executable-stories-vitest';
+import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { buildServer } from './server';
 import type { Client } from '@modelcontextprotocol/client';
 
@@ -16,25 +18,39 @@ const PORT = 8398;
 const URL_ = `http://127.0.0.1:${PORT}/mcp`;
 
 /** The job handle, read from structuredContent rather than parsed out of prose. */
-const jobIdOf = (r: { structuredContent?: unknown }): string => {
-  const structured = r.structuredContent;
-  return structured && typeof structured === 'object' && 'jobId' in structured
-    ? String((structured as { jobId: unknown }).jobId)
-    : '';
-};
+const JobHandle = z.object({ jobId: z.string() });
 
-const textOf = (r: { content?: unknown }) =>
-  Array.isArray(r.content) && r.content[0] && typeof r.content[0] === 'object' && 'text' in r.content[0]
-    ? String((r.content[0] as { text: unknown }).text)
-    : '';
+const jobIdOf = (r: { structuredContent?: unknown }): string =>
+  JobHandle.safeParse(r.structuredContent).data?.jobId ?? '';
+
+/** The text of the first content block, or '' when it is not text. */
+const TextReply = z.object({
+  content: z.tuple([z.object({ text: z.string() })], z.unknown()),
+});
+
+const textOf = (r: { content?: unknown }): string =>
+  TextReply.safeParse(r).data?.content[0].text ?? '';
 
 /** Poll until the job leaves `working`, or give up. */
-async function settle(client: Client, jobId: string, tries = 30): Promise<string> {
+async function settle(
+  client: Client,
+  jobId: string,
+  tries = 30,
+): Promise<string> {
   for (let attempt = 0; attempt < tries; attempt++) {
-    const status = textOf(await client.callTool({ name: 'refund_status', arguments: { jobId } }));
-    if (!status.includes('working')) return status;
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const status = textOf(
+      await client.callTool({ name: 'refund_status', arguments: { jobId } }),
+    );
+
+    if (!status.includes('working')) {
+      return status;
+    }
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
   }
+
   throw new Error('job never settled');
 }
 
@@ -47,11 +63,13 @@ describe('14 — tasks', () => {
     client = await connect(URL_);
   });
   afterAll(async () => {
-    await client?.close();
+    await client.close();
     await server.close();
   });
 
-  it('returns a handle immediately instead of holding the call open', async ({ task }) => {
+  it('returns a handle immediately instead of holding the call open', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'Long work, short requests',
@@ -79,7 +97,12 @@ describe('14 — tasks', () => {
 
     story.given('a refund that takes longer than a request should');
     story.when('it is started');
-    const startReply = await client.callTool({ name: 'startRefund', arguments: { orderId: 'ord_1001', amount: 100 } });
+
+    const startReply = await client.callTool({
+      name: 'startRefund',
+      arguments: { orderId: 'ord_1001', amount: 100 },
+    });
+
     const started = textOf(startReply);
     const jobId = jobIdOf(startReply);
 
@@ -100,7 +123,9 @@ describe('14 — tasks', () => {
     });
   });
 
-  it('reports a business failure as an outcome, not an exception', async ({ task }) => {
+  it('reports a business failure as an outcome, not an exception', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'failed is a status, not a throw',
@@ -114,9 +139,14 @@ describe('14 — tasks', () => {
 
     story.given('a refund larger than the float allows');
     story.when('it runs to completion');
+
     const jobId = jobIdOf(
-      await client.callTool({ name: 'startRefund', arguments: { orderId: 'ord_1002', amount: 5000 } }),
+      await client.callTool({
+        name: 'startRefund',
+        arguments: { orderId: 'ord_1002', amount: 5000 },
+      }),
     );
+
     const settled = await settle(client, jobId);
 
     story.then('the job ends failed, carrying the reason');
@@ -136,17 +166,34 @@ describe('14 — tasks', () => {
     });
 
     story.given('a job that has already completed');
-    const jobId = jobIdOf(await client.callTool({ name: 'startRefund', arguments: { orderId: 'ord_1003', amount: 10 } }));
+
+    const jobId = jobIdOf(
+      await client.callTool({
+        name: 'startRefund',
+        arguments: { orderId: 'ord_1003', amount: 10 },
+      }),
+    );
+
     await settle(client, jobId);
 
     story.when('someone cancels it anyway');
-    const cancelled = textOf(await client.callTool({ name: 'cancel_refund', arguments: { jobId } }));
 
-    story.then('it says the job was already done rather than claiming a cancel');
+    const cancelled = textOf(
+      await client.callTool({ name: 'cancel_refund', arguments: { jobId } }),
+    );
+
+    story.then(
+      'it says the job was already done rather than claiming a cancel',
+    );
     expect(cancelled).toMatch(/already/i);
 
     story.and('an unknown job is an error result, not a crash');
-    const unknown = await client.callTool({ name: 'cancel_refund', arguments: { jobId: 'job_nope' } });
+
+    const unknown = await client.callTool({
+      name: 'cancel_refund',
+      arguments: { jobId: 'job_nope' },
+    });
+
     expect(unknown.isError).toBe(true);
   });
 });

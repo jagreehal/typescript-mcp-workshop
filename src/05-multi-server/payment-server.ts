@@ -12,7 +12,7 @@ import { findById } from './users';
  * `destructiveHint: true` is how a tool tells a client "this one needs a human".
  * Nothing enforces it — it is a hint to the host, not a permission.
  */
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'payment-service', version: '2.0.0' },
     { capabilities: { tools: {} } },
@@ -27,11 +27,22 @@ export function buildServer() {
       outputSchema: z.object({ balance: z.number() }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async ({ userId }) => {
+    ({ userId }) => {
       const user = findById(userId);
-      if (!user) return { isError: true, content: [{ type: 'text', text: `No user with id ${userId}` }] };
+
+      if (!user) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `No user with id ${userId}` }],
+        };
+      }
+
       const output = { balance: user.balance };
-      return { content: [{ type: 'text', text: `${user.name}: ${user.balance}` }], structuredContent: output };
+
+      return {
+        content: [{ type: 'text', text: `${user.name}: ${user.balance}` }],
+        structuredContent: output,
+      };
     },
   );
 
@@ -45,25 +56,44 @@ export function buildServer() {
         toUserId: z.string().describe('Recipient user ID'),
         amount: z.coerce.number().positive().describe('Amount to transfer'),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+      },
     },
-    async ({ fromUserId, toUserId, amount }) => {
+    ({ fromUserId, toUserId, amount }) => {
       const from = findById(fromUserId);
       const to = findById(toUserId);
+
       if (!from || !to) {
-        return { isError: true, content: [{ type: 'text', text: 'Unknown sender or recipient' }] };
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Unknown sender or recipient' }],
+        };
       }
+
       if (from.balance < amount) {
         return {
           isError: true,
-          content: [{ type: 'text', text: `${from.name} has ${from.balance}, cannot send ${amount}` }],
+          content: [
+            {
+              type: 'text',
+              text: `${from.name} has ${from.balance}, cannot send ${amount}`,
+            },
+          ],
         };
       }
+
       from.balance -= amount;
       to.balance += amount;
+
       return {
         content: [
-          { type: 'text', text: `Sent ${amount} from ${from.name} to ${to.name}. ${from.name} now has ${from.balance}.` },
+          {
+            type: 'text',
+            text: `Sent ${amount} from ${from.name} to ${to.name}. ${from.name} now has ${from.balance}.`,
+          },
         ],
       };
     },
@@ -74,5 +104,7 @@ export function buildServer() {
 
 if (isEntrypoint(import.meta.url)) {
   await serveHttp(buildServer, PAYMENT_SERVER_PORT);
-  banner('💳 Payment MCP server', PAYMENT_SERVER_PORT, ['tools     getBalance, transfer']);
+  banner('💳 Payment MCP server', PAYMENT_SERVER_PORT, [
+    'tools     getBalance, transfer',
+  ]);
 }

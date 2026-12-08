@@ -9,10 +9,10 @@ export const SERVER_URL = `http://localhost:${SERVER_PORT}/mcp`;
 export const BLOCKED_TOOLS = new Set(['drop_database']);
 
 /** Per-method budgets the gateway meters. */
-export const RATE_LIMITS: Record<string, number> = {
+export const RATE_LIMITS = {
   'tools/call': 9,
   'tools/list': 20,
-};
+} satisfies Record<string, number>;
 
 /**
  * A per-tenant budget, metered off `Mcp-Param-Tenant-Id` (SEP-2243). The

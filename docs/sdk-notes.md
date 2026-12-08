@@ -1,3 +1,7 @@
+---
+title: "SDK v2 notes"
+---
+
 # SDK v2 notes
 
 Where the TypeScript SDK does something other than what the specification, the

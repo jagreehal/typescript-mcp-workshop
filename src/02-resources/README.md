@@ -1,3 +1,7 @@
+---
+title: '02. Resources'
+---
+
 # 02. Resources
 
 Expose read-only data by URI, with the `ttlMs` / `cacheScope` fields
@@ -31,11 +35,11 @@ discover the members.
 **Cache fields ([SEP-2549](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2549)).** `resources/read` and the list verbs carry `ttlMs`
 and `cacheScope`:
 
-| Value | Meaning |
-|---|---|
-| `ttlMs: 0` | Do not cache (default) |
-| `cacheScope: 'private'` | Per client; anything derived from the caller |
-| `cacheScope: 'public'` | Shareable; content that cannot vary by caller |
+| Value                   | Meaning                                       |
+| ----------------------- | --------------------------------------------- |
+| `ttlMs: 0`              | Do not cache (default)                        |
+| `cacheScope: 'private'` | Per client; anything derived from the caller  |
+| `cacheScope: 'public'`  | Shareable; content that cannot vary by caller |
 
 Set them per resource with `cacheHint`, or per operation with the server's
 `cacheHints` option. The per-resource hint wins, field by field.
@@ -44,7 +48,7 @@ Mark something `'public'` that varies with the caller's identity and a shared
 cache serves one user's data to another. Choose `'private'` when unsure.
 
 **Binary content** travels base64-encoded in `blob`, and stays out of `text`.
-For images and audio inside a *tool* result, the typed `ImageContent` and
+For images and audio inside a _tool_ result, the typed `ImageContent` and
 `AudioContent` blocks carry the same bytes with a `mimeType` the model can act
 on. A `ResourceLink` points at a resource without inlining it; an
 `EmbeddedResource` carries the contents along. Link when the host can fetch it,
@@ -77,7 +81,7 @@ while (page.nextCursor) {
 ```
 
 `listResources({ cursor: undefined })` is not the per-page path. The SDK
-branches on the cursor's *value*, so an undefined one takes the aggregating
+branches on the cursor's _value_, so an undefined one takes the aggregating
 walk, which is why page one comes from `request()`.
 
 A cursor is an **opaque server-side handle**. Do not parse one, do not build
@@ -95,7 +99,7 @@ answers `resources/list` with everything, always.
 The low-level escape hatch does not reach it either:
 
 ```ts
-server.server.setRequestHandler('resources/list', handler);  // registers, never runs
+server.server.setRequestHandler('resources/list', handler); // registers, never runs
 ```
 
 That call is accepted and the handler is never invoked, because `McpServer`
@@ -109,15 +113,21 @@ than `McpServer`, and assembles its own list:
 ```ts
 import { Server } from '@modelcontextprotocol/server';
 
-const server = new Server({ name, version }, { capabilities: { resources: {} } });
+const server = new Server(
+  { name, version },
+  { capabilities: { resources: {} } },
+);
 
 server.setRequestHandler('resources/list', async (request) => {
-  const start = decodeCursor(request.params?.cursor);       // reject a forged one
+  const start = decodeCursor(request.params?.cursor); // reject a forged one
   const page = catalogue.slice(start, start + PAGE_SIZE);
   return {
     resources: page,
     // Absent on the last page. That absence is what ends the client's walk.
-    nextCursor: start + page.length < catalogue.length ? encodeCursor(start + page.length) : undefined,
+    nextCursor:
+      start + page.length < catalogue.length
+        ? encodeCursor(start + page.length)
+        : undefined,
   };
 });
 ```

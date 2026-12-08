@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { CLIENT_CAPABILITIES_META_KEY, McpServer } from '@modelcontextprotocol/server';
+import {
+  CLIENT_CAPABILITIES_META_KEY,
+  McpServer,
+} from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { isEntrypoint } from '../shared/entrypoint';
 import { banner, serveHttp } from '../shared/serve';
@@ -35,7 +38,7 @@ const SALES = [
 /** Moves on each refresh, so the View has something to re-fetch. */
 let quarter = 1;
 
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'sales-apps-demo', version: '2.0.0' },
     {
@@ -66,7 +69,7 @@ export function buildServer() {
         },
       },
     },
-    async (_arguments, ctx) => {
+    (_arguments, ctx) => {
       const total = SALES.reduce((sum, row) => sum + row.revenue, 0);
 
       // Progressive enhancement, checked at CALL time. The v2 factory
@@ -74,8 +77,13 @@ export function buildServer() {
       // server cannot register a different tool per host the way the MCP
       // Apps spec suggests. The envelope on the request carries them, so the
       // decision moves into the handler.
-      const hostSupportsUi = supportsUi(ctx.mcpReq.envelope);
-      console.log(`   show_sales — host UI support: ${hostSupportsUi ? 'yes' : 'no, text only'}`);
+      const hostSupportsUi = supportsUi(
+        UiEnvelope.safeParse(ctx.mcpReq.envelope).data,
+      );
+
+      console.log(
+        `   show_sales — host UI support: ${hostSupportsUi ? 'yes' : 'no, text only'}`,
+      );
 
       // A UI-enabled tool MUST still return meaningful content. The model
       // reads this; the View reads `structuredContent`. Same call, two
@@ -106,12 +114,15 @@ export function buildServer() {
         ui: { resourceUri: VIEW_URI, visibility: ['app'] },
       },
     },
-    async () => {
+    () => {
       quarter = (quarter % 4) + 1;
+
       for (const row of SALES) {
         row.revenue = Math.round(row.revenue * (0.85 + Math.random() * 0.3));
       }
+
       const total = SALES.reduce((sum, row) => sum + row.revenue, 0);
+
       return {
         content: [{ type: 'text', text: `now Q${quarter}` }],
         structuredContent: { quarter, total, rows: SALES },
@@ -149,6 +160,18 @@ export function buildServer() {
   return server;
 }
 
+/** The slice of the request envelope that carries client capabilities. */
+const UiEnvelope = z.object({
+  [CLIENT_CAPABILITIES_META_KEY]: z.object({
+    extensions: z
+      .record(
+        z.string(),
+        z.object({ mimeTypes: z.array(z.string()).optional() }),
+      )
+      .optional(),
+  }),
+});
+
 /**
  * Did the caller declare the UI extension?
  *
@@ -156,11 +179,11 @@ export function buildServer() {
  * there is no `initialize` to declare them once. The published MCP Apps spec
  * still shows the handshake; this is the same negotiation on this revision.
  */
-function supportsUi(envelope: { [key: string]: unknown } | undefined): boolean {
-  const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] as
-    | { extensions?: Record<string, { mimeTypes?: string[] }> }
-    | undefined;
+function supportsUi(envelope: z.infer<typeof UiEnvelope> | undefined): boolean {
+  const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY];
+
   const ui = capabilities?.extensions?.[UI_EXTENSION_ID];
+
   return ui?.mimeTypes?.includes(UI_MIME_TYPE) ?? false;
 }
 

@@ -1,8 +1,8 @@
 import {
   InMemoryServerEventBus,
   McpServer,
-  type ServerEventBus,
 } from '@modelcontextprotocol/server';
+import type { ServerEventBus } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { isEntrypoint } from '../shared/entrypoint';
 import { banner, serveHttp } from '../shared/serve';
@@ -51,7 +51,7 @@ const STAGES = ['queued', 'compiling', 'testing', 'published'] as const;
 /** `deploy` only exists once the build has published — hence a list change. */
 const isPublished = () => STAGES[stage] === 'published';
 
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'subscriptions-demo', version: '2.0.0' },
     {
@@ -79,7 +79,9 @@ export function buildServer() {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => ({ content: [{ type: 'text', text: `build is ${STAGES[stage]}` }] }),
+    () => ({
+      content: [{ type: 'text', text: `build is ${STAGES[stage]}` }],
+    }),
   );
 
   if (isPublished()) {
@@ -91,7 +93,7 @@ export function buildServer() {
         inputSchema: z.object({}),
         annotations: { readOnlyHint: false },
       },
-      async () => ({ content: [{ type: 'text', text: 'deployed' }] }),
+      () => ({ content: [{ type: 'text', text: 'deployed' }] }),
     );
   }
 
@@ -100,7 +102,9 @@ export function buildServer() {
     {
       title: 'Collect logs',
       description: 'Walks the build log, reporting progress as it goes',
-      inputSchema: z.object({ lines: z.coerce.number().min(1).max(20).default(6) }),
+      inputSchema: z.object({
+        lines: z.coerce.number().min(1).max(20).default(6),
+      }),
       annotations: { readOnlyHint: true },
     },
     async ({ lines }, ctx) => {
@@ -110,7 +114,7 @@ export function buildServer() {
       // has nothing to do with `subscriptions/listen`, and a client that
       // never opens a subscription still receives it.
       const progressToken = ctx.mcpReq._meta?.progressToken;
-      const collected: string[] = [];
+      const collected: Array<string> = [];
 
       for (let line = 1; line <= lines; line++) {
         // Cancellation is an AbortSignal, raised when the client sends
@@ -121,7 +125,9 @@ export function buildServer() {
           throw new Error('cancelled by client');
         }
 
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 250);
+        });
         collected.push(`${STAGES[stage]}: line ${line}`);
 
         // Only sent when the client asked for it. No token, no notification —
@@ -129,7 +135,12 @@ export function buildServer() {
         if (progressToken !== undefined) {
           await ctx.mcpReq.notify({
             method: 'notifications/progress',
-            params: { progressToken, progress: line, total: lines, message: `line ${line}` },
+            params: {
+              progressToken,
+              progress: line,
+              total: lines,
+              message: `line ${line}`,
+            },
           });
         }
       }
@@ -141,15 +152,27 @@ export function buildServer() {
   server.registerResource(
     'build-status',
     BUILD_STATUS_URI,
-    { title: 'Build status', description: 'The current stage', mimeType: 'text/plain' },
-    async () => ({ contents: [{ uri: BUILD_STATUS_URI, text: STAGES[stage]! }] }),
+    {
+      title: 'Build status',
+      description: 'The current stage',
+      mimeType: 'text/plain',
+    },
+    () => ({
+      contents: [{ uri: BUILD_STATUS_URI, text: STAGES[stage] ?? STAGES[0] }],
+    }),
   );
 
   server.registerResource(
     'build-log',
     BUILD_LOG_URI,
-    { title: 'Build log', description: 'Noisy, and nobody subscribed', mimeType: 'text/plain' },
-    async () => ({ contents: [{ uri: BUILD_LOG_URI, text: `... ${STAGES[stage]} ...` }] }),
+    {
+      title: 'Build log',
+      description: 'Noisy, and nobody subscribed',
+      mimeType: 'text/plain',
+    },
+    () => ({
+      contents: [{ uri: BUILD_LOG_URI, text: `... ${STAGES[stage]} ...` }],
+    }),
   );
 
   return server;
@@ -172,7 +195,9 @@ const inProcess = new InMemoryServerEventBus();
 
 const bus: ServerEventBus = {
   publish(event) {
-    console.log(`   ⇢ bus publish: ${event.kind}${'uri' in event ? ` ${event.uri}` : ''}`);
+    console.log(
+      `   ⇢ bus publish: ${event.kind}${'uri' in event ? ` ${event.uri}` : ''}`,
+    );
     // Over Redis: PUBLISH mcp:events JSON.stringify(event)
     inProcess.publish(event);
   },
@@ -197,13 +222,17 @@ if (isEntrypoint(import.meta.url)) {
   //
   // The head start gives the sibling client process time to open its stream, so
   // the demo shows every stage rather than whichever ones it was late for.
-  await new Promise((resolve) => setTimeout(resolve, 4000));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 4000);
+  });
 
   const timer = setInterval(() => {
     if (stage >= STAGES.length - 1) {
       clearInterval(timer);
+
       return;
     }
+
     stage += 1;
     console.log(`   ▶ build is now ${STAGES[stage]}`);
 
@@ -212,6 +241,8 @@ if (isEntrypoint(import.meta.url)) {
     mcp.handler.notify.resourceUpdated(BUILD_LOG_URI);
 
     // The catalog itself changed — `deploy` exists now.
-    if (isPublished()) mcp.handler.notify.toolsChanged();
+    if (isPublished()) {
+      mcp.handler.notify.toolsChanged();
+    }
   }, 1500);
 }

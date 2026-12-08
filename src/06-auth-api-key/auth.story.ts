@@ -9,20 +9,24 @@
 import { story } from 'executable-stories-vitest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { ALICE_API_KEY, BOB_API_KEY } from './constants';
 import { authenticate, buildServer } from './server';
 
 const PORT = 8385;
 const URL_ = `http://127.0.0.1:${PORT}/mcp`;
 
-const asKey = (key: string) => connect(URL_, { headers: { authorization: `Bearer ${key}` } });
+const asKey = (key: string) =>
+  connect(URL_, { headers: { authorization: `Bearer ${key}` } });
 
 describe('06 — API-key auth', () => {
   let server: McpHttpServer;
 
   beforeAll(async () => {
-    server = await serveHttp((ctx) => buildServer(ctx.authInfo), PORT, { authenticate });
+    server = await serveHttp((ctx) => buildServer(ctx.authInfo), PORT, {
+      authenticate,
+    });
   });
   afterAll(async () => {
     await server.close();
@@ -43,6 +47,7 @@ describe('06 — API-key auth', () => {
     story.given("Alice's API key");
     story.when('she asks the server who she is');
     const alice = await asKey(ALICE_API_KEY);
+
     try {
       const me = await alice.callTool({ name: 'whoami', arguments: {} });
 
@@ -66,7 +71,7 @@ describe('06 — API-key auth', () => {
     story.given('a key that was never issued');
     story.when('a client presents it');
     story.then('the connection is refused before any tool runs');
-    await expect(asKey('fk_live_not_a_real_key')).rejects.toThrow();
+    await expect(asKey('fk_live_not_a_real_key')).rejects.toThrow('HTTP 401');
   });
 
   it('enforces a scope the SDK knows nothing about', async ({ task }) => {
@@ -84,16 +89,26 @@ describe('06 — API-key auth', () => {
     story.given('Alice, who may read but not write');
     const alice = await asKey(ALICE_API_KEY);
     const bob = await asKey(BOB_API_KEY);
+
     try {
       story.when('she tries to add a note');
-      const denied = await alice.callTool({ name: 'addNote', arguments: { text: 'hello' } });
+
+      const denied = await alice.callTool({
+        name: 'addNote',
+        arguments: { text: 'hello' },
+      });
 
       story.then('the guard refuses her, in a result she can read');
       expect(denied.isError).toBe(true);
       expect(JSON.stringify(denied.content)).toContain('missing scope');
 
       story.and('Bob, who holds write, is allowed through the same tool');
-      const allowed = await bob.callTool({ name: 'addNote', arguments: { text: 'hello' } });
+
+      const allowed = await bob.callTool({
+        name: 'addNote',
+        arguments: { text: 'hello' },
+      });
+
       expect(allowed.isError ?? false).toBe(false);
 
       story.table({
@@ -110,7 +125,9 @@ describe('06 — API-key auth', () => {
     }
   });
 
-  it('keeps two callers apart, with no session to confuse them', async ({ task }) => {
+  it('keeps two callers apart, with no session to confuse them', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'Identity per request, not per connection',
@@ -124,8 +141,10 @@ describe('06 — API-key auth', () => {
     story.given('Alice and Bob, each with their own key');
     const alice = await asKey(ALICE_API_KEY);
     const bob = await asKey(BOB_API_KEY);
+
     try {
       story.when('both ask who they are, over separate connections');
+
       const [a, b] = await Promise.all([
         alice.callTool({ name: 'whoami', arguments: {} }),
         bob.callTool({ name: 'whoami', arguments: {} }),

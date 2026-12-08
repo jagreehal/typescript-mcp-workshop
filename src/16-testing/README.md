@@ -1,3 +1,7 @@
+---
+title: '16. Testing'
+---
+
 # 16. Testing
 
 A real client against a real server over an in-memory transport, with no test
@@ -36,7 +40,10 @@ bundler.
 
 ```ts
 const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
+await Promise.all([
+  client.connect(clientTransport),
+  server.connect(serverTransport),
+]);
 ```
 
 Two linked queues in place of a socket. Framing, `_meta` handling, schema
@@ -120,12 +127,12 @@ store away from being a regression test.
 
 ## If it breaks
 
-| Symptom | Likely cause |
-|---|---|
-| `Cannot find module` on a `.ts` import | The `--import tsx` flag is missing |
-| No tests found | The glob needs quoting, or your shell expanded it |
-| A test hangs | A client was never closed; `after()` should close it |
-| `Property 'text' does not exist` | `content` is a union of block types; narrow before reading |
+| Symptom                                | Likely cause                                               |
+| -------------------------------------- | ---------------------------------------------------------- |
+| `Cannot find module` on a `.ts` import | The `--import tsx` flag is missing                         |
+| No tests found                         | The glob needs quoting, or your shell expanded it          |
+| A test hangs                           | A client was never closed; `after()` should close it       |
+| `Property 'text' does not exist`       | `content` is a union of block types; narrow before reading |
 
 ## Related
 

@@ -1,6 +1,16 @@
 import { createServer } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { json } from 'node:stream/consumers';
+import { z } from 'zod';
 import { connectWhenReady } from '../shared/connect';
-import { HOST_PORT, MCP_URL, UI_EXTENSION_ID, UI_MIME_TYPE, VIEW_URI } from './constants';
+import {
+  HOST_PORT,
+  MCP_URL,
+  UI_EXTENSION_ID,
+  UI_MIME_TYPE,
+  VIEW_URI,
+  ViewUiMeta,
+} from './constants';
 
 /**
  * A host, in about a hundred lines, so you can watch the View render.
@@ -18,13 +28,16 @@ import { HOST_PORT, MCP_URL, UI_EXTENSION_ID, UI_MIME_TYPE, VIEW_URI } from './c
 
 const mcp = await connectWhenReady(MCP_URL, {
   era: { pin: '2026-07-28' },
-  capabilities: { extensions: { [UI_EXTENSION_ID]: { mimeTypes: [UI_MIME_TYPE] } } },
+  capabilities: {
+    extensions: { [UI_EXTENSION_ID]: { mimeTypes: [UI_MIME_TYPE] } },
+  },
 });
 
 const template = await mcp.readResource({ uri: VIEW_URI });
 const [content] = template.contents;
 const viewHtml = content && 'text' in content ? content.text : '';
-const csp = (content?._meta as { ui?: { csp?: Record<string, string[]> } } | undefined)?.ui?.csp;
+
+const csp = ViewUiMeta.safeParse(content?._meta).data?.ui?.csp;
 
 /**
  * The host builds the policy from what the server declared, and from nothing
@@ -33,6 +46,7 @@ const csp = (content?._meta as { ui?: { csp?: Record<string, string[]> } } | und
 function contentSecurityPolicy(): string {
   const connect = (csp?.connectDomains ?? []).join(' ');
   const resource = (csp?.resourceDomains ?? []).join(' ');
+
   return [
     `default-src 'none'`,
     `script-src 'unsafe-inline' ${resource}`.trim(),
@@ -121,25 +135,49 @@ const page = `<!doctype html>
 </script>
 </body></html>`;
 
-const http = createServer(async (request, response) => {
+/** What the page posts to `/call`: a tools/call, minus the JSON-RPC wrapper. */
+const CallParameters = z.object({
+  name: z.string(),
+  arguments: z.record(z.string(), z.unknown()).optional(),
+});
+
+async function handle(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
   if (request.method === 'POST' && request.url === '/call') {
-    const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(chunk as Buffer);
-    const parameters = JSON.parse(Buffer.concat(chunks).toString()) as {
-      name: string;
-      arguments?: Record<string, unknown>;
-    };
+    const parameters = CallParameters.parse(await json(request));
+
     console.log(`   → tools/call ${parameters.name}`);
-    const result = await mcp.callTool({ name: parameters.name, arguments: parameters.arguments ?? {} });
-    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(result));
+
+    const result = await mcp.callTool({
+      name: parameters.name,
+      arguments: parameters.arguments ?? {},
+    });
+
+    response
+      .writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify(result));
+
     return;
   }
 
-  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page);
+  response
+    .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    .end(page);
+}
+
+const http = createServer((request, response) => {
+  handle(request, response).catch((error: unknown) => {
+    console.error(error);
+    response.writeHead(500).end();
+  });
 });
 
 http.listen(HOST_PORT, '127.0.0.1', () => {
   console.log(`\n🖥️  Host running — open http://localhost:${HOST_PORT}`);
   console.log(`   csp applied to the View: ${contentSecurityPolicy()}`);
-  console.log('   Click "Next quarter" and watch the proxied tools/call arrive here.\n');
+  console.log(
+    '   Click "Next quarter" and watch the proxied tools/call arrive here.\n',
+  );
 });

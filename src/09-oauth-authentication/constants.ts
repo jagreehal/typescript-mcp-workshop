@@ -17,10 +17,10 @@ export const TOKEN_TTL_SECONDS = 3600;
  * that practical: `Mcp-Name` (SEP-2243) names the tool on every `tools/call`,
  * so the gate knows what is being asked for without reading the body.
  */
-export const TOOL_SCOPES: Record<string, string> = {
-  search_docs: 'read',
-  update_doc: 'write',
-};
+export const TOOL_SCOPES = new Map([
+  ['search_docs', 'read'],
+  ['update_doc', 'write'],
+]);
 
 /** The scope the server challenges for before it knows which tool you want. */
 export const BASELINE_SCOPE = 'read';

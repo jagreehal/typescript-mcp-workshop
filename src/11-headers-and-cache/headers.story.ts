@@ -11,7 +11,8 @@
 import { story } from 'executable-stories-vitest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { PER_TENANT_LIMIT, RATE_LIMITS } from './constants';
 import { createGateway } from './gateway';
 import { buildServer } from './server';
@@ -28,15 +29,21 @@ describe('11 — header routing and cacheable lists', () => {
   beforeAll(async () => {
     upstream = await serveHttp(buildServer, UPSTREAM_PORT);
     gateway = createGateway(UPSTREAM_PORT);
-    await new Promise<void>((resolve) => gateway.listen(GATEWAY_PORT, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => {
+      gateway.listen(GATEWAY_PORT, '127.0.0.1', resolve);
+    });
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve) => gateway.close(() => resolve()));
+    await new Promise<void>((resolve) => {
+      gateway.close(() => resolve());
+    });
     await upstream.close();
   });
 
-  it('blocks a tool by name without reading the request body', async ({ task }) => {
+  it('blocks a tool by name without reading the request body', async ({
+    task,
+  }) => {
     story.init(task);
 
     story.section({
@@ -64,19 +71,25 @@ describe('11 — header routing and cacheable lists', () => {
 
     story.when('a client calls it through the gateway');
     const client = await connect(GATEWAY_URL);
+
     try {
       const call = client.callTool({ name: 'drop_database', arguments: {} });
 
       story.then('the gateway refuses it');
-      await expect(call).rejects.toThrow();
+      await expect(call).rejects.toThrow(/blocked by policy/);
     } finally {
       await client.close();
     }
 
     story.and('an allowed tool on the same connection still gets through');
     const second = await connect(GATEWAY_URL);
+
     try {
-      const ok = await second.callTool({ name: 'search', arguments: { query: 'otters' } });
+      const ok = await second.callTool({
+        name: 'search',
+        arguments: { query: 'otters' },
+      });
+
       expect(ok.isError ?? false).toBe(false);
     } finally {
       await second.close();
@@ -97,17 +110,21 @@ describe('11 — header routing and cacheable lists', () => {
       ].join('\n'),
     });
 
-    const budget = RATE_LIMITS['tools/call']!;
+    const budget = RATE_LIMITS['tools/call'];
     story.given(`a budget of ${budget} tools/call requests`);
 
     story.when('a client keeps calling past it');
     const client = await connect(GATEWAY_URL);
     let allowed = 0;
     let refusedAt = 0;
+
     try {
       for (let attempt = 1; attempt <= budget + 3; attempt++) {
         try {
-          await client.callTool({ name: 'search', arguments: { query: `q${attempt}` } });
+          await client.callTool({
+            name: 'search',
+            arguments: { query: `q${attempt}` },
+          });
           allowed += 1;
         } catch {
           refusedAt = attempt;
@@ -133,7 +150,9 @@ describe('11 — header routing and cacheable lists', () => {
     expect(allowed).toBeLessThanOrEqual(budget);
   });
 
-  it('meters a tool argument the client mirrored into a header', async ({ task }) => {
+  it('meters a tool argument the client mirrored into a header', async ({
+    task,
+  }) => {
     story.init(task);
 
     story.section({
@@ -152,10 +171,14 @@ describe('11 — header routing and cacheable lists', () => {
     const client = await connect(GATEWAY_URL);
     let served = 0;
     let refused = false;
+
     try {
       for (let attempt = 1; attempt <= PER_TENANT_LIMIT + 2; attempt++) {
         try {
-          await client.callTool({ name: 'tenant_report', arguments: { tenantId: 'acme' } });
+          await client.callTool({
+            name: 'tenant_report',
+            arguments: { tenantId: 'acme' },
+          });
           served += 1;
         } catch {
           refused = true;
@@ -170,11 +193,13 @@ describe('11 — header routing and cacheable lists', () => {
     expect(refused).toBe(true);
     expect(served).toBeLessThanOrEqual(PER_TENANT_LIMIT);
 
-    story.kv({ label: 'Promoted by', value: "x-mcp-header: Tenant-Id" });
+    story.kv({ label: 'Promoted by', value: 'x-mcp-header: Tenant-Id' });
     story.kv({ label: 'Read from', value: 'Mcp-Param-Tenant-Id' });
   });
 
-  it('advertises tools/list as cacheable, with a stable order', async ({ task }) => {
+  it('advertises tools/list as cacheable, with a stable order', async ({
+    task,
+  }) => {
     story.init(task);
 
     story.section({
@@ -192,12 +217,15 @@ describe('11 — header routing and cacheable lists', () => {
     story.when('two separate clients list the tools');
     const first = await connect(GATEWAY_URL);
     const second = await connect(GATEWAY_URL);
+
     try {
       const a = await first.listTools();
       const b = await second.listTools();
 
       story.then('both see the same tools in the same order');
-      expect(a.tools.map((tool) => tool.name)).toEqual(b.tools.map((tool) => tool.name));
+      expect(a.tools.map((tool) => tool.name)).toEqual(
+        b.tools.map((tool) => tool.name),
+      );
 
       story.table({
         label: 'The catalog, in order',
@@ -205,7 +233,9 @@ describe('11 — header routing and cacheable lists', () => {
         rows: a.tools.map((tool, index) => [String(index + 1), tool.name]),
       });
 
-      story.and('the catalog includes the tool the gateway blocks, because blocking is the gateway’s job');
+      story.and(
+        'the catalog includes the tool the gateway blocks, because blocking is the gateway’s job',
+      );
       expect(a.tools.map((tool) => tool.name)).toContain('drop_database');
     } finally {
       await first.close();

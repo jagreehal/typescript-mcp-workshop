@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Inventory</title>
+    <style>
+      /* Host theme variables, with fallbacks: the iframe can load before the theme arrives. */
+      body {
+        margin: 0;
+        padding: 16px;
+        font: 14px/1.5 var(--font-family-base, system-ui, sans-serif);
+        background: var(--color-background-primary, #fff);
+        color: var(--color-text-primary, #111);
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0 0 12px;
+        font-weight: 600;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 120px 1fr 40px;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      .bar {
+        height: 14px;
+        border-radius: 3px;
+        background: var(--color-accent-primary, #16a34a);
+      }
+      .low {
+        background: #dc2626;
+      }
+      .value {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Stock levels</h1>
+    <div id="chart" role="list">Waiting for the tool result…</div>
+
+    <script type="module">
+      // The View speaks JSON-RPC to the host over postMessage. Same handshake as src/15-mcp-apps/view.html.
+      const send = (message) =>
+        window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
+      const LOW_STOCK = 5;
+
+      function render(products) {
+        const peak = Math.max(1, ...products.map((p) => p.quantity));
+        const chart = document.getElementById('chart');
+        chart.replaceChildren(
+          ...products.map((p) => {
+            const row = document.createElement('div');
+            row.className = 'row';
+            row.setAttribute('role', 'listitem');
+            const name = Object.assign(document.createElement('span'), {
+              textContent: p.name,
+            });
+            const bar = document.createElement('span');
+            bar.className = p.quantity <= LOW_STOCK ? 'bar low' : 'bar';
+            bar.style.width = `${Math.round((p.quantity / peak) * 100)}%`;
+            const value = Object.assign(document.createElement('span'), {
+              className: 'value',
+              textContent: p.quantity,
+            });
+            row.append(name, bar, value);
+            return row;
+          }),
+        );
+        send({
+          method: 'ui/notifications/size-changed',
+          params: { height: document.body.scrollHeight },
+        });
+      }
+
+      window.addEventListener('message', ({ data }) => {
+        if (data?.method === 'ui/notifications/tool-result')
+          render(data.params?.result?.structuredContent?.products ?? []);
+      });
+
+      send({
+        id: 1,
+        method: 'ui/initialize',
+        params: {
+          appInfo: { name: 'Inventory chart', version: '1.0.0' },
+          capabilities: {},
+        },
+      });
+      // The host sends the tool result only after this notification.
+      window.addEventListener('message', ({ data }) => {
+        if (data?.id === 1)
+          send({ method: 'ui/notifications/initialized', params: {} });
+      });
+    </script>
+  </body>
+</html>

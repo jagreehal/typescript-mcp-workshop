@@ -6,9 +6,10 @@
  * whether an answer may be held.
  */
 import { story } from 'executable-stories-vitest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../shared/connect';
-import { serveHttp, type McpHttpServer } from '../shared/serve';
+import { serveHttp } from '../shared/serve';
+import type { McpHttpServer } from '../shared/serve';
 import { RESOURCE_URIS } from './constants';
 import { buildServer } from './server';
 import type { Client } from '@modelcontextprotocol/client';
@@ -25,7 +26,7 @@ describe('02 — resources', () => {
     client = await connect(URL_);
   });
   afterAll(async () => {
-    await client?.close();
+    await client.close();
     await server.close();
   });
 
@@ -57,7 +58,9 @@ describe('02 — resources', () => {
     expect(listed.resources.length).toBeGreaterThan(0);
   });
 
-  it('sends binary as base64 rather than pretending it is text', async ({ task }) => {
+  it('sends binary as base64 rather than pretending it is text', async ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'Binary resources',
@@ -92,13 +95,19 @@ describe('02 — resources', () => {
     const templates = await client.listResourceTemplates();
 
     story.then('the template is advertised with its URI pattern');
-    expect(templates.resourceTemplates.some((t) => t.uriTemplate.includes('{team}'))).toBe(true);
+    expect(
+      templates.resourceTemplates.some((t) => t.uriTemplate.includes('{team}')),
+    ).toBe(true);
 
     story.and('a concrete instance reads back as CSV');
     const listed = await client.listResources();
-    const metric = listed.resources.find((r) => r.uri.startsWith('data://metrics/'));
-    expect(metric).toBeDefined();
-    const csv = await client.readResource({ uri: metric!.uri });
+
+    const metric = listed.resources.find((r) =>
+      r.uri.startsWith('data://metrics/'),
+    );
+
+    assert(metric, 'the template lists at least one instance');
+    const csv = await client.readResource({ uri: metric.uri });
     expect(csv.contents[0]).toHaveProperty('text');
   });
 });

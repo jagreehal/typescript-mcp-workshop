@@ -19,7 +19,11 @@ const [userClient, paymentClient] = await Promise.all([
   connectWhenReady(PAYMENT_SERVER_URL),
 ]);
 
-const tools = await mcpToolsFrom({ users: userClient, payments: paymentClient });
+const tools = await mcpToolsFrom({
+  users: userClient,
+  payments: paymentClient,
+});
+
 console.log(`\n🧰 combined catalog: ${Object.keys(tools).join(', ')}\n`);
 
 const tasks = [
@@ -30,16 +34,19 @@ const tasks = [
 
 for (const prompt of tasks) {
   console.log(`Q: ${prompt}`);
+
   const { text, steps } = await generateText({
     model,
     tools,
     prompt,
     stopWhen: stepCountIs(15),
   });
+
   const called = steps
     .flatMap((step) => step.toolCalls)
     .map((call) => call.toolName)
     .join(' → ');
+
   console.log(`   calls: ${called || '(none)'}`);
   console.log(`A: ${text}\n`);
 }

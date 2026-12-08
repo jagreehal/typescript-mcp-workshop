@@ -11,7 +11,7 @@ import { PORT } from './constants';
  * a prompt is something a human chooses from a menu (a slash command, a "/" in
  * the client UI). That is why prompts get argument completion and tools do not.
  */
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'prompts-server', version: '2.0.0' },
     {
@@ -36,7 +36,9 @@ export function buildServer() {
         // call fails with -32601 Method not found. `.optional()` afterwards is
         // fine — the SDK unwraps optionals before checking.
         timeOfDay: completable(z.string().describe('Time of day'), (value) =>
-          ['morning', 'afternoon', 'evening'].filter((option) => option.startsWith(value)),
+          ['morning', 'afternoon', 'evening'].filter((option) =>
+            option.startsWith(value),
+          ),
         ).optional(),
       }),
     },
@@ -46,7 +48,7 @@ export function buildServer() {
           role: 'user',
           content: {
             type: 'text',
-            text: `${timeOfDay ? `Good ${timeOfDay}` : 'Hello'}, ${name}! How are you doing today?`,
+            text: `${timeOfDay === undefined || timeOfDay === '' ? 'Hello' : `Good ${timeOfDay}`}, ${name}! How are you doing today?`,
           },
         },
       ],
@@ -57,37 +59,40 @@ export function buildServer() {
     'code_review',
     {
       title: 'Code Review',
-      description: 'Build a code review prompt tuned to a language and audience',
+      description:
+        'Build a code review prompt tuned to a language and audience',
       argsSchema: z.object({
-        language: completable(z.string().describe('Programming language'), (value) =>
-          ['typescript', 'javascript', 'python', 'go', 'rust'].filter((option) =>
-            option.startsWith(value.toLowerCase()),
-          ),
+        language: completable(
+          z.string().describe('Programming language'),
+          (value) =>
+            ['typescript', 'javascript', 'python', 'go', 'rust'].filter(
+              (option) => option.startsWith(value.toLowerCase()),
+            ),
         ),
         code: z.string().describe('The code to review'),
         focusAreas: z
           .string()
           .describe('Comma-separated: security, performance, readability')
           .optional(),
-        experienceLevel: completable(z.string().describe('Who the review is for'), (value) =>
-          ['beginner', 'intermediate', 'advanced'].filter((option) => option.startsWith(value)),
+        experienceLevel: completable(
+          z.string().describe('Who the review is for'),
+          (value) =>
+            ['beginner', 'intermediate', 'advanced'].filter((option) =>
+              option.startsWith(value),
+            ),
         ).optional(),
       }),
     },
     ({ language, code, focusAreas, experienceLevel }) => {
-      const focus = focusAreas
-        ? `\n\nPay particular attention to: ${focusAreas
-            .split(',')
-            .map((area) => area.trim())
-            .join(', ')}.`
-        : '';
+      const focus =
+        focusAreas !== undefined && focusAreas !== ''
+          ? `\n\nPay particular attention to: ${focusAreas
+              .split(',')
+              .map((area) => area.trim())
+              .join(', ')}.`
+          : '';
 
-      const depth =
-        experienceLevel === 'beginner'
-          ? '\n\nExplain the reasoning behind each suggestion.'
-          : experienceLevel === 'advanced'
-            ? '\n\nFocus on architecture and non-obvious failure modes; skip the basics.'
-            : '\n\nGive clear, actionable feedback with examples.';
+      const depth = `\n\n${reviewDepth(experienceLevel)}`;
 
       // MCP prompt messages carry only `user` and `assistant` roles — there is
       // no `system`. Instructions belong in a user message; an `assistant`
@@ -105,7 +110,10 @@ Structure the review as: overall assessment, specific issues, what is already go
           },
           {
             role: 'user',
-            content: { type: 'text', text: `Review this ${language}:\n\n\`\`\`${language}\n${code}\n\`\`\`` },
+            content: {
+              type: 'text',
+              text: `Review this ${language}:\n\n\`\`\`${language}\n${code}\n\`\`\``,
+            },
           },
         ],
       };
@@ -119,7 +127,11 @@ Structure the review as: overall assessment, specific issues, what is already go
       description: 'Simulate a multi-perspective team discussion',
       argsSchema: z.object({
         topic: z.string().describe('What to discuss'),
-        roles: z.string().describe('Comma-separated roles: developer, designer, pm, qa, security'),
+        roles: z
+          .string()
+          .describe(
+            'Comma-separated roles: developer, designer, pm, qa, security',
+          ),
         context: z.string().describe('Constraints or background').optional(),
       }),
     },
@@ -128,7 +140,10 @@ Structure the review as: overall assessment, specific issues, what is already go
         .split(',')
         .map((role) => role.trim())
         .filter(Boolean)
-        .map((role) => `- ${role.toUpperCase()}: ${ROLE_DESCRIPTIONS[role] ?? 'a team member'}`);
+        .map(
+          (role) =>
+            `- ${role.toUpperCase()}: ${ROLE_DESCRIPTIONS.get(role) ?? 'a team member'}`,
+        );
 
       return {
         messages: [
@@ -140,7 +155,7 @@ Structure the review as: overall assessment, specific issues, what is already go
 
 Speak in turn as each of:
 ${described.join('\n')}
-${context ? `\nContext: ${context}` : ''}
+${context === undefined || context === '' ? '' : `\nContext: ${context}`}
 
 Each member gives their own perspective. Keep it constructive and specific.`,
             },
@@ -153,14 +168,25 @@ Each member gives their own perspective. Keep it constructive and specific.`,
   return server;
 }
 
-const ROLE_DESCRIPTIONS: Record<string, string> = {
-  developer: 'a senior engineer focused on implementation',
-  designer: 'a UX designer focused on the user experience',
-  pm: 'a product manager focused on user value',
-  qa: 'a QA engineer focused on how it breaks',
-  architect: 'an architect focused on scale and system boundaries',
-  security: 'a security engineer focused on the threat model',
-};
+function reviewDepth(experienceLevel: string | undefined): string {
+  switch (experienceLevel) {
+    case 'beginner':
+      return 'Explain the reasoning behind each suggestion.';
+    case 'advanced':
+      return 'Focus on architecture and non-obvious failure modes; skip the basics.';
+    default:
+      return 'Give clear, actionable feedback with examples.';
+  }
+}
+
+const ROLE_DESCRIPTIONS = new Map([
+  ['developer', 'a senior engineer focused on implementation'],
+  ['designer', 'a UX designer focused on the user experience'],
+  ['pm', 'a product manager focused on user value'],
+  ['qa', 'a QA engineer focused on how it breaks'],
+  ['architect', 'an architect focused on scale and system boundaries'],
+  ['security', 'a security engineer focused on the threat model'],
+]);
 
 if (isEntrypoint(import.meta.url)) {
   await serveHttp(buildServer, PORT);

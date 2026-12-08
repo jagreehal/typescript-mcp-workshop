@@ -1,7 +1,13 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { isEntrypoint } from '../shared/entrypoint';
 import { banner, serveHttp } from '../shared/serve';
-import { MIME_TYPES, PORT, RESOURCE_NAMES, RESOURCE_URIS, SERVER_CONFIG } from './constants';
+import {
+  MIME_TYPES,
+  PORT,
+  RESOURCE_NAMES,
+  RESOURCE_URIS,
+  SERVER_CONFIG,
+} from './constants';
 
 /**
  * Resources: read-only data, addressed by URI.
@@ -12,7 +18,7 @@ import { MIME_TYPES, PORT, RESOURCE_NAMES, RESOURCE_URIS, SERVER_CONFIG } from '
  * on every reconnect. Set them per resource with `cacheHint`, or per operation
  * with the server's `cacheHints` option.
  */
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: SERVER_CONFIG.NAME, version: SERVER_CONFIG.VERSION },
     {
@@ -34,8 +40,9 @@ export function buildServer() {
       mimeType: MIME_TYPES.PLAIN_TEXT,
       cacheHint: { ttlMs: 0, cacheScope: 'private' },
     },
-    async (uri) => {
+    (uri) => {
       const timestamp = new Date().toISOString();
+
       return {
         contents: [
           {
@@ -61,7 +68,7 @@ export function buildServer() {
       mimeType: MIME_TYPES.JSON,
       cacheHint: { ttlMs: 0, cacheScope: 'private' },
     },
-    async (uri) => ({
+    (uri) => ({
       contents: [
         {
           uri: uri.href,
@@ -70,7 +77,9 @@ export function buildServer() {
             {
               timestamp: new Date().toISOString(),
               uptimeSeconds: Math.round(process.uptime()),
-              memoryMb: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
+              memoryMb: Math.round(
+                process.memoryUsage().heapUsed / 1024 / 1024,
+              ),
               platform: process.platform,
               nodeVersion: process.version,
             },
@@ -91,8 +100,10 @@ export function buildServer() {
       // Static prose: public and long-lived. This is what cache hints are for.
       cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
     },
-    async (uri) => ({
-      contents: [{ uri: uri.href, mimeType: MIME_TYPES.MARKDOWN, text: RESOURCES_GUIDE }],
+    (uri) => ({
+      contents: [
+        { uri: uri.href, mimeType: MIME_TYPES.MARKDOWN, text: RESOURCES_GUIDE },
+      ],
     }),
   );
 
@@ -105,8 +116,10 @@ export function buildServer() {
       mimeType: MIME_TYPES.PNG,
       cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
     },
-    async (uri) => ({
-      contents: [{ uri: uri.href, mimeType: MIME_TYPES.PNG, blob: ONE_PIXEL_PNG }],
+    (uri) => ({
+      contents: [
+        { uri: uri.href, mimeType: MIME_TYPES.PNG, blob: ONE_PIXEL_PNG },
+      ],
     }),
   );
 
@@ -116,7 +129,7 @@ export function buildServer() {
   server.registerResource(
     RESOURCE_NAMES.TEAM_METRICS,
     new ResourceTemplate('data://metrics/{team}.csv', {
-      list: async () => ({
+      list: () => ({
         resources: TEAMS.map((team) => ({
           uri: `data://metrics/${team}.csv`,
           name: `${team} metrics`,
@@ -129,11 +142,17 @@ export function buildServer() {
       mimeType: MIME_TYPES.CSV,
       cacheHint: { ttlMs: 30_000, cacheScope: 'public' },
     },
-    async (uri, variables) => {
+    (uri, variables) => {
       const team = String(variables.team);
-      if (!TEAMS.includes(team)) throw new Error(`Unknown team: ${team}`);
+
+      if (!TEAMS.includes(team)) {
+        throw new Error(`Unknown team: ${team}`);
+      }
+
       return {
-        contents: [{ uri: uri.href, mimeType: MIME_TYPES.CSV, text: metricsCsv(team) }],
+        contents: [
+          { uri: uri.href, mimeType: MIME_TYPES.CSV, text: metricsCsv(team) },
+        ],
       };
     },
   );
@@ -146,8 +165,11 @@ export function buildServer() {
       mimeType: MIME_TYPES.PLAIN_TEXT,
       cacheHint: { ttlMs: 0, cacheScope: 'private' },
     },
-    async (uri) => {
-      if (Math.random() < 0.3) throw new Error('Resource temporarily unavailable');
+    (uri) => {
+      if (Math.random() < 0.3) {
+        throw new Error('Resource temporarily unavailable');
+      }
+
       return {
         contents: [
           {
@@ -187,9 +209,15 @@ const TEAMS = ['platform', 'payments', 'growth'];
 function metricsCsv(team: string): string {
   const rows = Array.from({ length: 5 }, (_unused, index) => {
     const timestamp = new Date(Date.now() - (5 - index) * 60_000).toISOString();
+
     return `${timestamp},${100 + index * 7},${50 + index * 13},${(index * 0.4).toFixed(2)}`;
   });
-  return [`# ${team}`, 'timestamp,requests,response_time_ms,error_rate', ...rows].join('\n');
+
+  return [
+    `# ${team}`,
+    'timestamp,requests,response_time_ms,error_rate',
+    ...rows,
+  ].join('\n');
 }
 
 const ONE_PIXEL_PNG =

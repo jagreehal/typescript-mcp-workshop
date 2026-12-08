@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { isAllowedRedirect } from './provider';
 
 describe('09 — OAuth 2.1, hardened', () => {
-  it('lets a native client use loopback http, and refuses a web client the same', async ({
+  it('lets a native client use loopback http, and refuses a web client the same', ({
     task,
   }) => {
     story.init(task);
@@ -39,9 +39,11 @@ describe('09 — OAuth 2.1, hardened', () => {
     ];
 
     story.when('each candidate redirect is checked');
+
     const rows = cases.map(([uri, type, expected]) => {
       const actual = isAllowedRedirect(uri, type);
       expect(actual, `${type} ${uri}`).toBe(expected);
+
       return [uri, type, actual ? 'allowed' : 'refused'];
     });
 
@@ -51,14 +53,22 @@ describe('09 — OAuth 2.1, hardened', () => {
       rows,
     });
 
-    story.then('loopback is a concession to native clients, not a general rule');
+    story.then(
+      'loopback is a concession to native clients, not a general rule',
+    );
     expect(isAllowedRedirect('http://127.0.0.1:1/cb', 'web')).toBe(false);
 
-    story.and('a non-loopback http redirect is refused even for a native client');
-    expect(isAllowedRedirect('http://evil.example.com/cb', 'native')).toBe(false);
+    story.and(
+      'a non-loopback http redirect is refused even for a native client',
+    );
+    expect(isAllowedRedirect('http://evil.example.com/cb', 'native')).toBe(
+      false,
+    );
   });
 
-  it('treats a malformed redirect as refused rather than throwing', async ({ task }) => {
+  it('treats a malformed redirect as refused rather than throwing', ({
+    task,
+  }) => {
     story.init(task);
     story.section({
       title: 'Fail closed',

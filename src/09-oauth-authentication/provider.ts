@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { exportJWK, generateKeyPair, SignJWT, type JSONWebKeySet } from 'jose';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import type { JSONWebKeySet } from 'jose';
+import { z } from 'zod';
 import { SCOPES, TOKEN_TTL_SECONDS } from './constants';
 
 /**
@@ -28,22 +30,34 @@ const CODE_TTL_MS = 60_000;
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
 /** https anywhere; http only on loopback — which is what `native` clients need. */
-export function isAllowedRedirect(uri: string, applicationType: string): boolean {
+export function isAllowedRedirect(
+  uri: string,
+  applicationType: string,
+): boolean {
   let parsed: URL;
+
   try {
     parsed = new URL(uri);
   } catch {
     return false;
   }
-  if (parsed.protocol === 'https:') return true;
+
+  if (parsed.protocol === 'https:') {
+    return true;
+  }
+
   // SEP-837: a `native` client gets loopback http. A `web` client does not.
-  return applicationType === 'native' && parsed.protocol === 'http:' && LOOPBACK.has(parsed.hostname);
+  return (
+    applicationType === 'native' &&
+    parsed.protocol === 'http:' &&
+    LOOPBACK.has(parsed.hostname)
+  );
 }
 
 type ClientRecord = {
   client_id: string;
   client_name: string;
-  redirect_uris: string[];
+  redirect_uris: Array<string>;
   application_type: 'native' | 'web';
   /** SEP-2352: which issuer minted this credential. Not valid anywhere else. */
   issuer: string;
@@ -53,30 +67,132 @@ type Pending = {
   client_id: string;
   redirect_uri: string;
   code_challenge: string;
-  state?: string;
+  state: string;
   resource: string;
   requested_scope: string;
 };
 
 type CodeRecord = Pending & { scope: string; expiresAt: number };
 
-const sha256 = (value: string) => createHash('sha256').update(value).digest('base64url');
+/*
+ * The requests, parsed where they enter. A missing field defaults to a value
+ * the handlers below already refuse, so it reaches the same error as before.
+ */
+export const RegistrationRequest = z.object({
+  redirect_uris: z.array(z.string()).default([]),
+  application_type: z.string().optional(),
+  client_name: z.string().default('unknown'),
+});
 
-export type Provider = Awaited<ReturnType<typeof createProvider>>;
+export type RegistrationRequest = z.infer<typeof RegistrationRequest>;
 
-export async function createProvider(issuer: string) {
-  const { privateKey, publicKey } = await generateKeyPair('RS256', { extractable: true });
+export const AuthorizeRequest = z.object({
+  client_id: z.string().default(''),
+  redirect_uri: z.string().default(''),
+  code_challenge: z.string().default(''),
+  code_challenge_method: z.string().default(''),
+  state: z.string().default(''),
+  resource: z.string().default(''),
+  scope: z.string().default(''),
+});
+
+export type AuthorizeRequest = z.infer<typeof AuthorizeRequest>;
+
+export const ConsentRequest = z.object({
+  consent_id: z.string().default(''),
+  approved: z.boolean().optional(),
+  granted_scope: z.string().default(''),
+});
+
+export type ConsentRequest = z.infer<typeof ConsentRequest>;
+
+type ErrorResponse = { error: string; error_description?: string };
+
+type AuthorizationServerMetadata = {
+  issuer: string;
+  authorization_endpoint: string;
+  token_endpoint: string;
+  registration_endpoint: string;
+  jwks_uri: string;
+  response_types_supported: Array<string>;
+  grant_types_supported: Array<string>;
+  code_challenge_methods_supported: Array<string>;
+  token_endpoint_auth_methods_supported: Array<string>;
+  scopes_supported: Array<string>;
+  subject_types_supported: Array<string>;
+  id_token_signing_alg_values_supported: Array<string>;
+  authorization_response_iss_parameter_supported: boolean;
+  client_id_metadata_document_supported: boolean;
+};
+
+type ProtectedResourceMetadata = {
+  resource: string;
+  authorization_servers: Array<string>;
+  scopes_supported: Array<string>;
+  bearer_methods_supported: Array<string>;
+};
+
+type ConsentScreen = {
+  consent_id: string;
+  client_name: string;
+  requested_scope: string;
+  choices: ReadonlyArray<string>;
+};
+
+type TokenResponse = {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  scope: string;
+};
+
+type Registration = ClientRecord & { client_id_issued_at: number };
+
+type Redirect = { redirect_to: string };
+
+/** Every body the authorization server sends back over HTTP. */
+export type ProviderResponse =
+  | JSONWebKeySet
+  | AuthorizationServerMetadata
+  | ProtectedResourceMetadata
+  | ErrorResponse
+  | Registration
+  | ConsentScreen
+  | Redirect
+  | TokenResponse;
+
+/** Everything the HTTP layer can ask of the authorization server. */
+export type Provider = {
+  jwks: JSONWebKeySet;
+  metadata(): AuthorizationServerMetadata;
+  protectedResourceMetadata(resource: string): ProtectedResourceMetadata;
+  register(body: RegistrationRequest): ErrorResponse | Registration;
+  resolveCimdClient(clientId: string): ClientRecord | undefined;
+  authorize(query: AuthorizeRequest): ErrorResponse | ConsentScreen;
+  consent(body: ConsentRequest): ErrorResponse | Redirect;
+  token(params: Record<string, string>): Promise<ErrorResponse | TokenResponse>;
+};
+
+const sha256 = (value: string): string =>
+  createHash('sha256').update(value).digest('base64url');
+
+export async function createProvider(issuer: string): Promise<Provider> {
+  const { privateKey, publicKey } = await generateKeyPair('RS256', {
+    extractable: true,
+  });
+
   const publicJwk = await exportJWK(publicKey);
+
   Object.assign(publicJwk, { kid: KID, alg: 'RS256', use: 'sig' });
+
   const jwks: JSONWebKeySet = { keys: [publicJwk] };
 
   const clients = new Map<string, ClientRecord>();
   const consents = new Map<string, Pending>();
   const codes = new Map<string, CodeRecord>();
 
-  return {
+  const provider: Provider = {
     jwks,
-    clients,
 
     /**
      * Authorization-server metadata.
@@ -123,18 +239,26 @@ export async function createProvider(issuer: string) {
      * Dynamic client registration (RFC 7591) — deprecated in this revision but
      * still supported. The new part is `application_type`.
      */
-    register(body: Record<string, unknown>) {
-      const redirectUris = Array.isArray(body.redirect_uris) ? (body.redirect_uris as string[]) : [];
+    register(body) {
+      const redirectUris = body.redirect_uris;
+
       if (redirectUris.length === 0) {
-        return { error: 'invalid_redirect_uri', error_description: 'redirect_uris is required' } as const;
+        return {
+          error: 'invalid_redirect_uri',
+          error_description: 'redirect_uris is required',
+        } as const;
       }
 
       // SEP-837: default to `native`. Registering as `web` and then presenting a
       // loopback redirect is the failure this field exists to prevent.
-      const applicationType = body.application_type === 'web' ? 'web' : 'native';
+      const applicationType =
+        body.application_type === 'web' ? 'web' : 'native';
 
-      const rejected = redirectUris.find((uri) => !isAllowedRedirect(uri, applicationType));
-      if (rejected) {
+      const rejected = redirectUris.find(
+        (uri) => !isAllowedRedirect(uri, applicationType),
+      );
+
+      if (rejected !== undefined) {
         return {
           error: 'invalid_redirect_uri',
           error_description: `redirect_uri not allowed for application_type=${applicationType}: ${rejected}`,
@@ -145,13 +269,18 @@ export async function createProvider(issuer: string) {
         client_id: `mcp_${randomUUID()}`,
         // Self-asserted, and NOT an identity — a proxy registers under one
         // generic name no matter who is driving it. Key nothing off this.
-        client_name: typeof body.client_name === 'string' ? body.client_name : 'unknown',
+        client_name: body.client_name,
         redirect_uris: redirectUris,
         application_type: applicationType,
         issuer,
       };
+
       clients.set(record.client_id, record);
-      return { ...record, client_id_issued_at: Math.floor(Date.now() / 1000) } as const;
+
+      return {
+        ...record,
+        client_id_issued_at: Math.floor(Date.now() / 1000),
+      } as const;
     },
 
     /**
@@ -160,10 +289,16 @@ export async function createProvider(issuer: string) {
      * call, no shared secret, and `client_name` stops being self-asserted
      * because the domain vouches for it.
      */
-    async resolveCimdClient(clientId: string): Promise<ClientRecord | undefined> {
-      if (!clientId.startsWith('https://')) return undefined;
+    resolveCimdClient(clientId) {
+      if (!clientId.startsWith('https://')) {
+        return undefined;
+      }
+
       const existing = clients.get(clientId);
-      if (existing) return existing;
+
+      if (existing) {
+        return existing;
+      }
 
       // A real AS fetches clientId here and validates that the document's own
       // `client_id` matches the URL it was fetched from. The workshop runs
@@ -175,37 +310,61 @@ export async function createProvider(issuer: string) {
         application_type: 'web',
         issuer,
       };
+
       clients.set(clientId, record);
+
       return record;
     },
 
-    async authorize(query: Record<string, string | undefined>) {
-      const clientId = query.client_id ?? '';
-      const client = clients.get(clientId) ?? (await this.resolveCimdClient(clientId));
-      if (!client) return { error: 'invalid_client' } as const;
+    authorize(query) {
+      const client =
+        clients.get(query.client_id) ?? this.resolveCimdClient(query.client_id);
+
+      if (!client) {
+        return { error: 'invalid_client' } as const;
+      }
 
       // SEP-2352: a credential minted by another issuer is not usable here.
       if (client.issuer !== issuer) {
-        return { error: 'invalid_client', error_description: 'client_id was issued by another issuer' } as const;
+        return {
+          error: 'invalid_client',
+          error_description: 'client_id was issued by another issuer',
+        } as const;
       }
-      if (!client.redirect_uris.includes(query.redirect_uri ?? '')) {
-        return { error: 'invalid_request', error_description: 'redirect_uri mismatch' } as const;
+
+      if (!client.redirect_uris.includes(query.redirect_uri)) {
+        return {
+          error: 'invalid_request',
+          error_description: 'redirect_uri mismatch',
+        } as const;
       }
-      if (!query.code_challenge || query.code_challenge_method !== 'S256') {
-        return { error: 'invalid_request', error_description: 'PKCE S256 required' } as const;
+
+      if (
+        query.code_challenge === '' ||
+        query.code_challenge_method !== 'S256'
+      ) {
+        return {
+          error: 'invalid_request',
+          error_description: 'PKCE S256 required',
+        } as const;
       }
-      if (!query.resource) {
-        return { error: 'invalid_target', error_description: 'resource indicator required (RFC 8707)' } as const;
+
+      if (query.resource === '') {
+        return {
+          error: 'invalid_target',
+          error_description: 'resource indicator required (RFC 8707)',
+        } as const;
       }
 
       const consentId = randomUUID();
+
       consents.set(consentId, {
         client_id: client.client_id,
-        redirect_uri: query.redirect_uri as string,
+        redirect_uri: query.redirect_uri,
         code_challenge: query.code_challenge,
         state: query.state,
         resource: query.resource,
-        requested_scope: query.scope ?? '',
+        requested_scope: query.scope,
       });
 
       // A real deployment renders HTML. What matters is that this page is one
@@ -214,57 +373,93 @@ export async function createProvider(issuer: string) {
       return {
         consent_id: consentId,
         client_name: client.client_name,
-        requested_scope: query.scope ?? '',
+        requested_scope: query.scope,
         choices: ['read', 'read write'],
       } as const;
     },
 
-    consent(body: Record<string, unknown>) {
-      const pending = consents.get(String(body.consent_id ?? ''));
+    consent(body) {
+      const pending = consents.get(body.consent_id);
+
       if (!pending) {
-        return { error: 'invalid_request', error_description: 'unknown or already-used authorization request' } as const;
+        return {
+          error: 'invalid_request',
+          error_description: 'unknown or already-used authorization request',
+        } as const;
       }
-      consents.delete(String(body.consent_id));
+
+      consents.delete(body.consent_id);
 
       const redirect = new URL(pending.redirect_uri);
-      if (pending.state) redirect.searchParams.set('state', pending.state);
+
+      if (pending.state !== '') {
+        redirect.searchParams.set('state', pending.state);
+      }
+
       // RFC 9207 (SEP-2468). The client validates this before redeeming.
       redirect.searchParams.set('iss', issuer);
 
       if (body.approved === false) {
         redirect.searchParams.set('error', 'access_denied');
+
         return { redirect_to: redirect.toString() } as const;
       }
 
       // The client's `scope` parameter is a suggestion. What the human ticked
       // on this screen is what gets persisted onto the code.
-      const granted = String(body.granted_scope ?? '');
+      const granted = body.granted_scope;
       const code = randomUUID();
-      codes.set(code, { ...pending, scope: granted, expiresAt: Date.now() + CODE_TTL_MS });
+
+      codes.set(code, {
+        ...pending,
+        scope: granted,
+        expiresAt: Date.now() + CODE_TTL_MS,
+      });
       redirect.searchParams.set('code', code);
+
       return { redirect_to: redirect.toString() } as const;
     },
 
-    async token(params: Record<string, string>) {
+    async token(params) {
       if (params.grant_type !== 'authorization_code') {
         return { error: 'unsupported_grant_type' } as const;
       }
 
-      const record = codes.get(params.code ?? '');
-      if (!record) return { error: 'invalid_grant' } as const;
-      codes.delete(params.code!); // single use
+      const code = params.code ?? '';
+      const record = codes.get(code);
+
+      if (!record) {
+        return { error: 'invalid_grant' } as const;
+      }
+
+      codes.delete(code); // single use
 
       if (record.expiresAt < Date.now()) {
-        return { error: 'invalid_grant', error_description: 'code expired' } as const;
+        return {
+          error: 'invalid_grant',
+          error_description: 'code expired',
+        } as const;
       }
-      if (record.client_id !== params.client_id || record.redirect_uri !== params.redirect_uri) {
-        return { error: 'invalid_grant', error_description: 'code was issued to another client' } as const;
+
+      if (
+        record.client_id !== params.client_id ||
+        record.redirect_uri !== params.redirect_uri
+      ) {
+        return {
+          error: 'invalid_grant',
+          error_description: 'code was issued to another client',
+        } as const;
       }
+
       if (sha256(params.code_verifier ?? '') !== record.code_challenge) {
-        return { error: 'invalid_grant', error_description: 'PKCE verification failed' } as const;
+        return {
+          error: 'invalid_grant',
+          error_description: 'PKCE verification failed',
+        } as const;
       }
 
       const issuedAt = Math.floor(Date.now() / 1000);
+
       const accessToken = await new SignJWT({ scope: record.scope })
         .setProtectedHeader({ alg: 'RS256', kid: KID })
         .setJti(randomUUID())
@@ -286,4 +481,6 @@ export async function createProvider(issuer: string) {
       } as const;
     },
   };
+
+  return provider;
 }

@@ -1,0 +1,33 @@
+{
+  "name": "TypeScript MCP Workshop",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "postCreateCommand": "npm install -g pnpm && pnpm install",
+  "forwardPorts": [8101, 6274, 6277],
+  "portsAttributes": {
+    "6274": {
+      "label": "MCP Inspector / MCPJam UI",
+      "onAutoForward": "silent"
+    },
+    "6277": {
+      "label": "MCP Inspector proxy",
+      "onAutoForward": "silent"
+    },
+    "8101": {
+      "label": "Store MCP server",
+      "onAutoForward": "silent"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "github.copilot",
+        "github.copilot-chat",
+        "oxc.oxc-vscode",
+        "vitest.explorer"
+      ],
+      "settings": {
+        "chat.mcp.autostart": "never"
+      }
+    }
+  }
+}

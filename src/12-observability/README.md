@@ -1,3 +1,7 @@
+---
+title: '12. Observability'
+---
+
 # 12. Observability
 
 Distributed tracing across the MCP boundary with OpenTelemetry, propagating
@@ -84,14 +88,14 @@ sample, and then it silently stops being true.
 
 **What to alert on**, in rough order of how often it earns its page:
 
-| Signal | Why it matters |
-|---|---|
-| Error rate by tool | A tool returning `isError` for every call looks healthy at the HTTP layer |
-| p99 duration by tool | The tool that blocks is the one that makes a client give up |
-| `-32602` volume | A client is sending a bad `_meta` envelope, or a schema changed under someone |
-| `HeaderMismatch` volume | Tampering, or a buggy client ([11](../11-headers-and-cache)) |
-| 401 and 403 rate | Step-up flows that never converge ([09](../09-oauth-authentication)) |
-| Tasks stuck in `working` | A handle nobody will ever finish ([14](../14-tasks)) |
+| Signal                   | Why it matters                                                                |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| Error rate by tool       | A tool returning `isError` for every call looks healthy at the HTTP layer     |
+| p99 duration by tool     | The tool that blocks is the one that makes a client give up                   |
+| `-32602` volume          | A client is sending a bad `_meta` envelope, or a schema changed under someone |
+| `HeaderMismatch` volume  | Tampering, or a buggy client ([11](../11-headers-and-cache))                  |
+| 401 and 403 rate         | Step-up flows that never converge ([09](../09-oauth-authentication))          |
+| Tasks stuck in `working` | A handle nobody will ever finish ([14](../14-tasks))                          |
 
 **Sample the traces, count everything.** Head sampling at 1 to 10 per cent
 keeps the bill sane. Keep the metrics unsampled, because that is the part you

@@ -1,0 +1,27 @@
+---
+import Default from '@astrojs/starlight/components/Head.astro';
+---
+
+<Default><slot /></Default>
+
+{/* Starlight sets data-theme; mirror it onto each diagram player, now and on every toggle. */}
+<script is:inline>
+  (() => {
+    const root = document.documentElement;
+
+    const sync = () => {
+      const theme = root.dataset.theme === 'dark' ? 'dark' : 'light';
+
+      for (const player of document.querySelectorAll('ondine-player')) {
+        player.setAttribute('theme', theme);
+      }
+    };
+
+    document.addEventListener('DOMContentLoaded', sync);
+    new MutationObserver(sync).observe(root, { attributeFilter: ['data-theme'] });
+  })();
+</script>
+
+<script>
+  import 'ondine-player/element';
+</script>

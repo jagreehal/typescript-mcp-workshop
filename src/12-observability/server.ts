@@ -25,7 +25,7 @@ initTelemetry('workshop-mcp-server');
  * `traceparent` to ride — and no session for a trace to get orphaned from.
  * Stateless made distributed tracing easier, not harder.
  */
-export function buildServer() {
+export function buildServer(): McpServer {
   const server = new McpServer(
     { name: 'observable-server', version: '2.0.0' },
     { capabilities: { tools: {} } },
@@ -45,6 +45,7 @@ export function buildServer() {
       // Nested work gets nested spans automatically — the tool span is the
       // active context for anything it awaits.
       const order = await fakeDatabaseRead(orderId);
+
       return { content: [{ type: 'text', text: JSON.stringify(order) }] };
     },
   );
@@ -53,14 +54,19 @@ export function buildServer() {
     'flakyTool',
     {
       title: 'Flaky tool',
-      description: 'Fails roughly half the time, so you have error spans to look at',
+      description:
+        'Fails roughly half the time, so you have error spans to look at',
       inputSchema: z.object({}),
     },
-    async () => {
+    () => {
       if (Math.random() < 0.5) {
         // A tool-level error: recorded on the span AND returned to the model.
-        return { isError: true, content: [{ type: 'text', text: 'upstream timed out' }] };
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'upstream timed out' }],
+        };
       }
+
       return { content: [{ type: 'text', text: 'ok' }] };
     },
   );
@@ -69,12 +75,16 @@ export function buildServer() {
     'slowTool',
     {
       title: 'Slow tool',
-      description: 'Takes about a second — the one you want a latency histogram for',
+      description:
+        'Takes about a second — the one you want a latency histogram for',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
     async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 1000);
+      });
+
       return { content: [{ type: 'text', text: 'finally done' }] };
     },
   );
@@ -82,8 +92,13 @@ export function buildServer() {
   return traced;
 }
 
-async function fakeDatabaseRead(orderId: string): Promise<Record<string, unknown>> {
-  await new Promise((resolve) => setTimeout(resolve, 40));
+type Order = { orderId: string; status: string; total: number };
+
+async function fakeDatabaseRead(orderId: string): Promise<Order> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, 40);
+  });
+
   return { orderId, status: 'shipped', total: 42.5 };
 }
 

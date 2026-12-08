@@ -14,7 +14,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client as McpClient } from '@modelcontextprotocol/client';
 
 const root = mkdtempSync(join(tmpdir(), 'mcp-fs-story-'));
+
 writeFileSync(join(root, 'notes.txt'), 'hello from inside the root');
+
 process.env.MCP_FS_ROOT = root;
 
 // Imported after MCP_FS_ROOT is set: the module resolves its root at load.
@@ -24,14 +26,16 @@ describe('04 — stdio and the filesystem', () => {
   let client: McpClient;
 
   beforeAll(async () => {
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+
     const server = buildServer();
     await server.connect(serverTransport);
     client = new Client({ name: 'stdio-story', version: '2.0.0' });
     await client.connect(clientTransport);
   });
   afterAll(async () => {
-    await client?.close();
+    await client.close();
   });
 
   it('reads a file inside its root', async ({ task }) => {
@@ -47,10 +51,16 @@ describe('04 — stdio and the filesystem', () => {
 
     story.given('a server rooted at a temporary directory holding notes.txt');
     story.when('the file is read by relative path');
-    const result = await client.callTool({ name: 'readFile', arguments: { path: 'notes.txt' } });
+
+    const result = await client.callTool({
+      name: 'readFile',
+      arguments: { path: 'notes.txt' },
+    });
 
     story.then('the contents come back');
-    expect(JSON.stringify(result.content)).toContain('hello from inside the root');
+    expect(JSON.stringify(result.content)).toContain(
+      'hello from inside the root',
+    );
   });
 
   it('refuses a path that climbs out of the root', async ({ task }) => {
@@ -68,6 +78,7 @@ describe('04 — stdio and the filesystem', () => {
     story.given('a server rooted at a temporary directory');
 
     story.when('a caller asks for ../../etc/passwd');
+
     const climb = await client.callTool({
       name: 'readFile',
       arguments: { path: '../../etc/passwd' },
@@ -77,7 +88,12 @@ describe('04 — stdio and the filesystem', () => {
     expect(climb.isError).toBe(true);
 
     story.and('an absolute path outside the root is refused too');
-    const absolute = await client.callTool({ name: 'readFile', arguments: { path: '/etc/passwd' } });
+
+    const absolute = await client.callTool({
+      name: 'readFile',
+      arguments: { path: '/etc/passwd' },
+    });
+
     expect(absolute.isError).toBe(true);
 
     story.table({
@@ -95,7 +111,11 @@ describe('04 — stdio and the filesystem', () => {
     story.init(task);
     story.given('a directory listing of the root');
     story.when('it is requested');
-    const listed = await client.callTool({ name: 'listDirectory', arguments: { path: '.' } });
+
+    const listed = await client.callTool({
+      name: 'listDirectory',
+      arguments: { path: '.' },
+    });
 
     story.then('it names the file that is there');
     expect(JSON.stringify(listed.content)).toContain('notes.txt');

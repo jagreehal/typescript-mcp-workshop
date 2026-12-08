@@ -1,14 +1,24 @@
+import { z } from 'zod';
 import { connectWhenReady } from '../shared/connect';
 import { MCP_URL, RESOURCE_URIS } from './constants';
+
+const CacheFields = z.object({
+  ttlMs: z.number().optional(),
+  cacheScope: z.string().optional(),
+});
 
 const client = await connectWhenReady(MCP_URL);
 
 // `resources/list` walks pagination for you and caches the result according
 // to the server's ttlMs / cacheScope.
 const { resources } = await client.listResources();
+
 console.log(`\n🗂️  ${resources.length} resources:`);
+
 for (const resource of resources) {
-  console.log(`   ${resource.uri.padEnd(34)} ${resource.mimeType ?? ''}  ${resource.name}`);
+  console.log(
+    `   ${resource.uri.padEnd(34)} ${resource.mimeType ?? ''}  ${resource.name}`,
+  );
 }
 
 // The call above took the auto-aggregate path: no cursor, so the SDK walks
@@ -27,14 +37,20 @@ for (const resource of resources) {
 //
 // This server hands back one page, because `McpServer` has no way to
 // paginate a registered catalogue. The README says what to do about that.
-const firstPage = await client.request({ method: 'resources/list', params: {} });
+const firstPage = await client.request({
+  method: 'resources/list',
+  params: {},
+});
+
 console.log(
   `\n📄 One raw resources/list: ${firstPage.resources.length} resources, ` +
     `nextCursor=${firstPage.nextCursor ?? '(none — that is how a walk ends)'}`,
 );
 
 const { resourceTemplates } = await client.listResourceTemplates();
+
 console.log(`\n🧩 ${resourceTemplates.length} templates:`);
+
 for (const template of resourceTemplates) {
   console.log(`   ${template.uriTemplate.padEnd(34)} ${template.name}`);
 }
@@ -51,14 +67,16 @@ for (const uri of toRead) {
   try {
     const result = await client.readResource({ uri });
     const [content] = result.contents;
+
     if (!content) {
       console.log(`   ${uri} → (empty)`);
       continue;
     }
 
     // The cache fields the server attached to THIS read.
-    const ttl = result.ttlMs ?? 0;
-    const scope = result.cacheScope ?? 'private';
+    const { ttlMs: ttl = 0, cacheScope: scope = 'private' } =
+      CacheFields.parse(result);
+
     const body =
       'blob' in content
         ? `[${content.mimeType}, ${content.blob.length} base64 chars]`
@@ -69,23 +87,33 @@ for (const uri of toRead) {
     console.log(`      body:  ${body}`);
   } catch (error) {
     console.log(`   ${uri}`);
-    console.log(`      error: ${error instanceof Error ? error.message : String(error)}`);
+    console.log(
+      `      error: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 
 // Read the guide twice. On a 2026-07-28 connection the second read is served
 // from the client's cache (ttlMs 3600000) — no round trip.
 const first = Date.now();
+
 await client.readResource({ uri: RESOURCE_URIS.RESOURCES_GUIDE });
+
 const uncached = Date.now() - first;
 const second = Date.now();
+
 await client.readResource({ uri: RESOURCE_URIS.RESOURCES_GUIDE });
+
 const cached = Date.now() - second;
-console.log(`\n⏱️  guide read: ${uncached}ms cold, ${cached}ms warm (era: ${client.getProtocolEra()})`);
+
+console.log(
+  `\n⏱️  guide read: ${uncached}ms cold, ${cached}ms warm (era: ${client.getProtocolEra()})`,
+);
 
 await client.close();
 
 function preview(text: string): string {
   const oneLine = text.replaceAll('\n', ' ⏎ ');
+
   return oneLine.length > 90 ? `${oneLine.slice(0, 90)}…` : oneLine;
 }

@@ -1,3 +1,7 @@
+---
+title: '07. A third-party server'
+---
+
 # 07. A third-party server
 
 Connect to `@playwright/mcp`, built on the v1 SDK and speaking 2025-11-25, from
