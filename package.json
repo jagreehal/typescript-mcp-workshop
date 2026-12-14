@@ -81,7 +81,7 @@
     "@ai-sdk/groq": "^4.0.91",
     "@ai-sdk/mistral": "^4.0.95",
     "@ai-sdk/openai": "^4.0.130",
-    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/client": "^2.5.0",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.4.0",
     "ai": "^7.1.4",
