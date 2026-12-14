@@ -12,8 +12,8 @@ importers:
         specifier: ^4.0.94
         version: 4.0.94(zod@4.6.7)
       '@ai-sdk/mistral':
-        specifier: ^4.0.95
-        version: 4.0.95(zod@4.6.7)
+        specifier: ^4.0.98
+        version: 4.0.98(zod@4.6.7)
       '@ai-sdk/openai':
         specifier: ^4.0.133
         version: 4.0.133(zod@4.6.7)
@@ -147,8 +147,8 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
-  '@ai-sdk/mistral@4.0.95':
-    resolution: {integrity: sha512-VOydxCgZxTfikv7R+I2EFx4S7hNrKYEWDm4CzMcgO99N+sRe0RFIGVDK3t/fMdchGcwGTUmYji1FDuyinrdk/w==}
+  '@ai-sdk/mistral@4.0.98':
+    resolution: {integrity: sha512-LAKdP2T99wffk1G4Y2IipDhx4MLynlgmS9+MZ/nypxLkU6VLkSAz82ukKEwiYQZF6EEqegwVVJkPdebB4CHnSQ==}
     engines: {node: '>=22'}
     peerDependencies:
       livekit-client: ^2.23.0
@@ -5285,10 +5285,10 @@ snapshots:
       '@ai-sdk/provider-utils': 5.0.91(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/mistral@4.0.95(zod@4.6.7)':
+  '@ai-sdk/mistral@4.0.98(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.7)
       zod: 4.6.7
 
   '@ai-sdk/openai@4.0.133(zod@4.6.7)':
