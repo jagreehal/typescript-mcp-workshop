@@ -98,7 +98,7 @@
   },
   "devDependencies": {
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
-    "@modelcontextprotocol/inspector": "^2.18.0",
+    "@modelcontextprotocol/inspector": "^2.19.0",
     "@playwright/mcp": "0.0.87",
     "@total-typescript/ts-reset": "^0.6.1",
     "@total-typescript/tsconfig": "^1.0.4",
