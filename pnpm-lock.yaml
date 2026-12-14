@@ -340,8 +340,8 @@ packages:
     resolution: {integrity: sha512-D4nOLKOzIBwn7/Z78h3UPEwzFObmPVTukBJ9+63BijgMVeLj6mQ77FJb6YCZ4QBo6VjAk/yj4QnpKusTcBy6vA==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/traverse@7.29.17':
-    resolution: {integrity: sha512-q+CnfQcmNfDdOUARkt9FWtdR0HPOCcyQBj1Z7l2SOpFIfUB/XI3dXS0B5UOlZWwQCun80xVhgcv4ip6w128u9g==}
+  '@babel/traverse@7.29.18':
+    resolution: {integrity: sha512-4d9bEGBJqWmJAih7+fkSQQIzcnmzhXhk4Y7s3iBNj+EMBN/IkmX//3wa0HG0hH4vzf0oJfbqg0FWCmVn7rTFAQ==}
     engines: {node: '>=6.9.0'}
 
   '@babel/types@7.29.18':
@@ -5756,7 +5756,7 @@ snapshots:
       '@babel/parser': 7.29.19
       '@babel/types': 7.29.18
 
-  '@babel/traverse@7.29.17(supports-color@5.5.0)':
+  '@babel/traverse@7.29.18(supports-color@5.5.0)':
     dependencies:
       '@babel/code-frame': 7.29.17
       '@babel/generator': 7.29.17
@@ -6124,7 +6124,7 @@ snapshots:
     dependencies:
       '@babel/generator': 7.29.17
       '@babel/parser': 7.29.19
-      '@babel/traverse': 7.29.17(supports-color@5.5.0)
+      '@babel/traverse': 7.29.18(supports-color@5.5.0)
       '@babel/types': 7.29.18
       prettier: 3.10.2
       semver: 7.8.6
