@@ -80,7 +80,7 @@
   "dependencies": {
     "@ai-sdk/groq": "^4.0.94",
     "@ai-sdk/mistral": "^4.0.95",
-    "@ai-sdk/openai": "^4.0.130",
+    "@ai-sdk/openai": "^4.0.133",
     "@modelcontextprotocol/client": "^2.5.0",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",
