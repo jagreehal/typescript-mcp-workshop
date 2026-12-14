@@ -36,8 +36,8 @@ importers:
         specifier: ^9.9.0
         version: 9.9.0(@opentelemetry/exporter-logs-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(supports-color@5.5.0)(yaml@2.9.1)
       autotel-mcp-instrumentation:
-        specifier: ^61.2.0
-        version: 61.2.0(@modelcontextprotocol/client@2.5.0)(@modelcontextprotocol/sdk@1.32.2(supports-color@5.5.0)(zod@4.6.7))(@modelcontextprotocol/server@2.5.0)(autotel@9.9.0(@opentelemetry/exporter-logs-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(supports-color@5.5.0)(yaml@2.9.1))
+        specifier: ^62.0.2
+        version: 62.0.2(@modelcontextprotocol/client@2.5.0)(@modelcontextprotocol/sdk@1.32.2(supports-color@5.5.0)(zod@4.6.7))(@modelcontextprotocol/server@2.5.0)(autotel@9.9.0(@opentelemetry/exporter-logs-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(supports-color@5.5.0)(yaml@2.9.1))
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
@@ -2500,14 +2500,16 @@ packages:
     resolution: {integrity: sha512-ooviqdwwgfIfNmDwo94wlshcdzfO64XV0Cg6oDsDYBJfITDz1EngD2z7DkbvCWn+XIMsIqW27sEVF6qcpJrRcg==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
-  autotel-mcp-instrumentation@61.2.0:
-    resolution: {integrity: sha512-tqK8QcfXarR7WRe7azWewRatfM9wN/qRCuMmxPisOBqAgQ4NEnk/9hmEm/1S6hcMjYcr528e9UQIn5zTf9XRbA==}
+  autotel-edge@7.2.0:
+    resolution: {integrity: sha512-lckoCFXYFS9JI+YgGviiN867e+zgLa+E8dWcdhwRfnW5r2xRYS+KFKHpyU7t4AJV6rqCPHQQdB7kUiYtP/WgpQ==}
+
+  autotel-mcp-instrumentation@62.0.2:
+    resolution: {integrity: sha512-pcii6R/7BKb+s0UvjMnxSsIHZ+fYtCsLaMQawriODdgIEkWvmFprnh72fspKacrNEmkE6fuIPHiWvaEdVMP2+Q==}
     peerDependencies:
       '@modelcontextprotocol/client': ^2.3.1
       '@modelcontextprotocol/sdk': ^1.32.1
       '@modelcontextprotocol/server': ^2.3.1
-      autotel: '*'
-      autotel-edge: '*'
+      autotel: '>=3.0.0'
     peerDependenciesMeta:
       '@modelcontextprotocol/client':
         optional: true
@@ -2516,8 +2518,6 @@ packages:
       '@modelcontextprotocol/server':
         optional: true
       autotel:
-        optional: true
-      autotel-edge:
         optional: true
 
   autotel@9.9.0:
@@ -7615,9 +7615,20 @@ snapshots:
 
   auto-bind@5.0.1: {}
 
-  autotel-mcp-instrumentation@61.2.0(@modelcontextprotocol/client@2.5.0)(@modelcontextprotocol/sdk@1.32.2(supports-color@5.5.0)(zod@4.6.7))(@modelcontextprotocol/server@2.5.0)(autotel@9.9.0(@opentelemetry/exporter-logs-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(supports-color@5.5.0)(yaml@2.9.1)):
+  autotel-edge@7.2.0:
     dependencies:
       '@opentelemetry/api': 1.10.0
+      '@opentelemetry/core': 3.1.2(@opentelemetry/api@1.10.0)
+      '@opentelemetry/otlp-exporter-base': 0.301.2(@opentelemetry/api@1.10.0)
+      '@opentelemetry/otlp-transformer': 0.301.2(@opentelemetry/api@1.10.0)
+      '@opentelemetry/resources': 3.1.2(@opentelemetry/api@1.10.0)
+      '@opentelemetry/sdk-trace': 3.1.2(@opentelemetry/api@1.10.0)
+      '@opentelemetry/semantic-conventions': 1.45.0
+
+  autotel-mcp-instrumentation@62.0.2(@modelcontextprotocol/client@2.5.0)(@modelcontextprotocol/sdk@1.32.2(supports-color@5.5.0)(zod@4.6.7))(@modelcontextprotocol/server@2.5.0)(autotel@9.9.0(@opentelemetry/exporter-logs-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-grpc@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(supports-color@5.5.0)(yaml@2.9.1)):
+    dependencies:
+      '@opentelemetry/api': 1.10.0
+      autotel-edge: 7.2.0
     optionalDependencies:
       '@modelcontextprotocol/client': 2.5.0
       '@modelcontextprotocol/sdk': 1.32.2(supports-color@5.5.0)(zod@4.6.7)
