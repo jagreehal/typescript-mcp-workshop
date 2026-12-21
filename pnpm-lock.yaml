@@ -88,8 +88,8 @@ importers:
         specifier: 9.2.0
         version: 9.2.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
       mountly-mcp:
-        specifier: 5.0.1
-        version: 5.0.1(ai@7.1.4(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@5.5.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+        specifier: 6.0.0
+        version: 6.0.0(ai@7.1.4(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@5.5.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
       oxlint:
         specifier: 1.98.0
         version: 1.98.0
@@ -4082,21 +4082,19 @@ packages:
   module-details-from-path@1.0.4:
     resolution: {integrity: sha512-EGWKgxALGMgzvxYF1UyGTy0HXX/2vHLkw6+NvDKW2jypWbHpjQuj4UMcqQWXHERJhVGKikolT06G3bcKe4fi7w==}
 
-  mountly-mcp@5.0.1:
-    resolution: {integrity: sha512-+SEkLENrAqP2pDBUkymMVqbfJ9t4rZk4x5oMTy+MwzVbdKxWewicz2jIq4yYH9Aiatynp4z7ihMUx9amDWvb3w==}
+  mountly-mcp@6.0.0:
+    resolution: {integrity: sha512-ZvyJoVKsmvW7HM5eby0tN6LTPsyiApCieG1wAwB/vjhhoNEXXmT81pcIKvE91vurWXZYOOFsmtMo/hz1wF0ysQ==}
     hasBin: true
     peerDependencies:
-      '@json-render/core': ^0.20.0
-      '@json-render/react': ^0.20.0
+      '@json-render/core': ^0.24.0
+      '@json-render/react': ^0.24.0
       '@openai/mcp-extensions': ^0.1.0
       ai: ^7.0.65
       axe-core: '>=4.10.0'
-      mountly-compose: ^0.1.0
-      mountly-svelte: ^2.1.0
-      mountly-vue: ^2.1.0
+      mountly-compose: ^0.2.0
       playwright: '>=1.62.1'
-      react: ^18 || ^19
-      react-dom: ^18 || ^19
+      react: ^19
+      react-dom: ^19
       vite: ^8
     peerDependenciesMeta:
       '@json-render/core':
@@ -4111,10 +4109,6 @@ packages:
         optional: true
       mountly-compose:
         optional: true
-      mountly-svelte:
-        optional: true
-      mountly-vue:
-        optional: true
       playwright:
         optional: true
       react:
@@ -4124,12 +4118,12 @@ packages:
       vite:
         optional: true
 
-  mountly-react@2.3.0:
-    resolution: {integrity: sha512-nkYxfBx2MI/EPHt61k8OkY/SmqF639HYb3VwVy0CAglAO7uxdoX+Px2viReOD9DPg/jXK/6XAi0II7zCfuDEoQ==}
+  mountly-react@3.0.0:
+    resolution: {integrity: sha512-ZETuyqN8ZmX38tVa0ZE9NtUskbMySy9kcK188AM14TJizeS+0iM7dVqv3dF3xSNbKpdR8QZt/VK0KMGqXfYcog==}
     peerDependencies:
       mountly: ^1.2.0
-      react: ^18 || ^19
-      react-dom: ^18 || ^19
+      react: ^19
+      react-dom: ^19
 
   mountly@1.3.0:
     resolution: {integrity: sha512-gmMRZ5EIgRtwbhBlnZfA+T0El9fviDNWIHa0fyam20zKgSmnaNqOk2UqrjRIBunuknYFHdCvEsnDpvFEuaHBDg==}
@@ -9627,12 +9621,12 @@ snapshots:
 
   module-details-from-path@1.0.4: {}
 
-  mountly-mcp@5.0.1(ai@7.1.4(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@5.5.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)):
+  mountly-mcp@6.0.0(ai@7.1.4(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@5.5.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@modelcontextprotocol/ext-apps': 1.7.5(@modelcontextprotocol/sdk@1.32.3(supports-color@5.5.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
       '@modelcontextprotocol/sdk': 1.32.3(supports-color@5.5.0)(zod@4.6.7)
       mountly: 1.3.0
-      mountly-react: 2.3.0(mountly@1.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      mountly-react: 3.0.0(mountly@1.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       zod: 4.6.7
     optionalDependencies:
       ai: 7.1.4(zod@4.6.7)
@@ -9644,7 +9638,7 @@ snapshots:
       - resize-iframe
       - supports-color
 
-  mountly-react@2.3.0(mountly@1.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  mountly-react@3.0.0(mountly@1.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       mountly: 1.3.0
       react: 19.3.1

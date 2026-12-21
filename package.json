@@ -109,7 +109,7 @@
     "auto-anti-slop": "0.2.1",
     "executable-stories-formatters": "2.3.1",
     "executable-stories-vitest": "9.2.0",
-    "mountly-mcp": "5.0.1",
+    "mountly-mcp": "6.0.0",
     "oxlint": "1.98.0",
     "prettier": "^3.10.3",
     "react": "^19.3.1",
