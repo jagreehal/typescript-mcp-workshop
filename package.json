@@ -106,7 +106,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "auto-anti-slop": "0.2.1",
+    "auto-anti-slop": "0.3.1",
     "executable-stories-formatters": "2.3.1",
     "executable-stories-vitest": "9.2.0",
     "mountly-mcp": "6.0.0",
