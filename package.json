@@ -84,7 +84,7 @@
     "@modelcontextprotocol/client": "^2.5.0",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",
-    "ai": "^7.1.4",
+    "ai": "^7.1.15",
     "ai-sdk-ollama": "^4.7.0",
     "autotel": "^9.12.0",
     "autotel-mcp-instrumentation": "^62.0.2",
