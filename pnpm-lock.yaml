@@ -55,8 +55,8 @@ importers:
         specifier: ^4.7.1
         version: 4.7.1(prettier@3.10.2)(supports-color@5.5.0)
       '@modelcontextprotocol/inspector':
-        specifier: ^2.19.0
-        version: 2.19.0(@types/node@26.6.12)(@types/react@19.3.3)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(tsx@4.23.15)
+        specifier: ^2.20.0
+        version: 2.20.0(@types/node@26.6.12)(@types/react@19.3.3)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(tsx@4.23.15)
       '@playwright/mcp':
         specifier: 0.0.87
         version: 0.0.87
@@ -1041,8 +1041,8 @@ packages:
       '@modelcontextprotocol/client':
         optional: true
 
-  '@modelcontextprotocol/inspector@2.19.0':
-    resolution: {integrity: sha512-ayxixjyC/fkoFxtjEyeZKpzutDx1sUhb3MGlUxg0VOIoxodlLYHg+U3cbwEbjH9AfTCDBuepoduoSPqS8xMmUw==}
+  '@modelcontextprotocol/inspector@2.20.0':
+    resolution: {integrity: sha512-W2RnkdpvZ+24DNKp8W2mR/pMSBhysDuy6XF/1WINLlnNtNmYow/81lrCPGQ2ACDUmxFvnI64XKQt5qR42OwO4g==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
     hasBin: true
 
@@ -6130,7 +6130,7 @@ snapshots:
     optionalDependencies:
       '@modelcontextprotocol/client': 2.5.0
 
-  '@modelcontextprotocol/inspector@2.19.0(@types/node@26.6.12)(@types/react@19.3.3)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(tsx@4.23.15)':
+  '@modelcontextprotocol/inspector@2.20.0(@types/node@26.6.12)(@types/react@19.3.3)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(tsx@4.23.15)':
     dependencies:
       '@hono/node-server': 2.1.11(hono@4.13.23)
       '@modelcontextprotocol/client': 2.5.0
